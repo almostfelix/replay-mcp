@@ -20,6 +20,8 @@ the **client**). Both sides implement exactly this. Change this document first, 
   request (no batches). The response is always HTTP 200 with a JSON-RPC response, except for 401 and 400 on bad JSON.
 - `GET /events` needs auth. It is a Server-Sent Events stream with `event:` names `state` and `render.progress`
   (payloads below) and a `: ping` comment every 15 s.
+- `params` may be omitted, `null` or `{}` for methods without required parameters; all three are equivalent.
+  Non-object params (e.g. an array) are rejected with -32600.
 
 ## Conventions
 
@@ -35,19 +37,21 @@ the **client**). Both sides implement exactly this. Change this document first, 
 
 ## Errors
 
-Every error is a JSON-RPC error with `code: -32000` (or the standard -32600/-32601/-32602) and
-`data: {kind, hint?}`. `message` is human/LLM readable.
+Every error is a JSON-RPC error with `data: {kind, hint?, ...}`. `message` is human/LLM readable.
+Codes: `INVALID_ARGUMENT` uses -32602; an unknown method uses -32601 with kind `NOT_FOUND`;
+a malformed request uses -32600 (kind `INVALID_ARGUMENT`); every other kind uses -32000.
+Clients should switch on `data.kind`, not on the code.
 
-| kind | meaning |
-|---|---|
-| `NO_REPLAY` | no replay is open |
-| `BUSY` | the command isn't allowed in the current state (`data.state` included) |
-| `INVALID_ARGUMENT` | bad params (e.g. timeline validation failed; `data.problems: string[]`) |
-| `NOT_FOUND` | unknown replay name / entity / job |
-| `TIMEOUT` | the game didn't complete the operation in time |
-| `FFMPEG_MISSING` | no ffmpeg for a video preset |
-| `REPLAY_MOD_ERROR` | Replay Mod threw; message carries the exception text |
-| `INTERNAL` | anything else |
+| kind | meaning | extra `data` |
+|---|---|---|
+| `NO_REPLAY` | no replay is open | |
+| `BUSY` | the command isn't allowed in the current state | always `state: string` (the current state) |
+| `INVALID_ARGUMENT` | bad params | `problems: string[]` whenever validation produced a list (e.g. timeline validation) |
+| `NOT_FOUND` | unknown method / replay name / entity / job | |
+| `TIMEOUT` | the game didn't complete the operation in time | |
+| `FFMPEG_MISSING` | no ffmpeg for a video preset | |
+| `REPLAY_MOD_ERROR` | Replay Mod threw; message carries the exception text | |
+| `INTERNAL` | anything else | |
 
 ## States
 
@@ -65,6 +69,11 @@ The `state` event payload is the same object as the `status` result.
  "timeline":{"positionKeyframes":8,"timeKeyframes":2,"durationVideoMs":15000},
  "render":{"jobId":"r1","framesDone":10,"totalFrames":450} | null}
 ```
+- With no replay open (`NO_REPLAY`, `OPENING`), `replay`, `replayMs`, `speed`, `paused`, `camera`,
+  `spectating` and `timeline` are all `null`; every key is always present.
+- `replay.recordingPlayerEntityId` is nullable. Replay Mod only knows it for recordings made on a
+  server; singleplayer recordings report `null`. Find the recording player via `world.entities`
+  (`types:["minecraft:player"]`) instead.
 
 ### `env.check` → `{ffmpeg:{found:bool, path?:string}, window:{width,height,focused}, replayModVersion, minecraftVersion, recordingsDir, rendersDir}`
 
@@ -80,6 +89,8 @@ Closes any open replay first. Resolves once the world is loaded and state is `ID
 ### `time.seek {replayMs}` → `{replayMs}`
 Allowed only in `IDLE`. Resolves after the jump completes and chunks have had ≥5 frames to render.
 A backward seek restarts the replay internally and may take seconds. The camera position is kept.
+Replay Mod opens a replay playing at speed 1; a seek may leave playback paused (read `paused` from
+`status` afterwards, or call `time.setSpeed` explicitly).
 
 ### `time.setSpeed {speed}` → `{speed, paused}` · speed 0 = pause; max 16.
 
@@ -88,7 +99,9 @@ A backward seek restarts the replay internally and may take seconds. The camera 
 
 ### `world.entities {center?:{x,y,z}, radius?:number(=128), types?:string[], limit?:int(=50)}`
 → `{entities:[{id, uuid, type:"minecraft:player", name?, x,y,z, yaw,pitch, distance?}]}`
-These are live entities at the current replay time, sorted by distance to `center` (or to the camera).
+These are live entities at the current replay time, sorted by ascending distance to `center` (or to the
+camera), then cut to `limit` (1..1000). `radius` may be any positive number (e.g. 100000 for "everything
+loaded"); it defaults to 128 when omitted.
 
 ### `world.markers` → `{markers:[{name?, replayMs, pose?:Pose}]}`
 
@@ -128,9 +141,11 @@ own interpolation.
 ### `preview.stop` → `{ok:true}`
 
 ### `screenshot {width?(=1280), height?(=720), format?:"jpeg"|"png"(="jpeg"), quality?(=0.85), at?}`
-`at` is optional: `{replayMs?, pose?}` or `{videoMs}`. `videoMs` samples the timeline and applies the
-resulting replayMs and pose. The bridge seeks or poses first (only in `IDLE`), waits for chunks and frames,
-and captures **without GUI/HUD**.
+`at` is optional: `{replayMs?, pose?}` (either or both) or `{videoMs}` (alone). `videoMs` samples the
+timeline and applies the resulting replayMs and pose. With both `replayMs` and `pose`, the bridge seeks
+first and then poses the camera. The bridge seeks or poses first (only in `IDLE`), waits for chunks and
+frames, and captures **without GUI/HUD**: it hides the GUI for a few frames and reads back a normal
+rendered frame (entities and name tags included), cropped to the requested aspect ratio and scaled.
 → `{mimeType, base64, width, height, replayMs, pose}`. Max 1920×1080.
 
 ### Rendering
@@ -141,7 +156,9 @@ and captures **without GUI/HUD**.
 if the file exists and `overwrite` is false, and with `FFMPEG_MISSING` before starting if a video preset has no ffmpeg.
 
 `render.status {jobId}` → `{jobId, state:"RUNNING"|"DONE"|"FAILED"|"CANCELLED", framesDone, totalFrames,
-  outputPath, error?, elapsedMs}`. This is answerable while rendering (read from the bridge thread).
+  outputPath, error?, errorKind?, elapsedMs}`. This is answerable while rendering (read from the bridge thread).
+`errorKind` is an error kind from the table above, present when `state` is `FAILED`.
+For `png-sequence`, `outputPath` is a folder (`<rendersDir>/<outputName>/`) holding one PNG per frame.
 
 `render.cancel {jobId}` → render.status result.
 
