@@ -2,6 +2,7 @@ import type { CallToolResult, ContentBlock } from '@modelcontextprotocol/server'
 import { z } from 'zod';
 import type { Pose, Status, Vec3 } from '../bridge/types.js';
 import { describeError, UserInputError } from '../errors.js';
+import { asOpenStatus } from './context.js';
 import { round } from '../shots/geometry.js';
 import { formatTime, parseTime, TimeParseError, type TimeInput } from '../time/time.js';
 
@@ -83,17 +84,18 @@ export function fmtPose(p: Pose): string {
 /** Compact multi-line status text. */
 export function fmtStatus(s: Status): string {
   const lines = [`State: ${s.state}`];
-  if (s.replay) {
+  const open = asOpenStatus(s);
+  if (open) {
+    const { replay, timeline: t } = open;
     lines.push(
-      `Replay: ${s.replay.name} (${formatTime(s.replay.durationMs)} long, ${s.replay.serverName}, ${s.replay.date}, MC ${s.replay.mcVersion})`,
-      `Time: ${formatTime(s.replayMs)} · speed ${s.speed}${s.paused ? ' (paused)' : ''}`,
+      `Replay: ${replay.name} (${formatTime(replay.durationMs)} long, ${replay.serverName}, ${replay.date}, MC ${replay.mcVersion})`,
+      `Time: ${formatTime(open.replayMs)} · ${open.paused ? 'paused' : `playing at speed ${open.speed}`}`,
     );
-    if (s.camera) lines.push(`Camera: ${fmtPose(s.camera)}`);
-    if (s.spectating !== null) lines.push(`Spectating entity ${s.spectating}`);
-    if (s.replay.recordingPlayerEntityId !== null) {
-      lines.push(`Recording player entity id: ${s.replay.recordingPlayerEntityId}`);
+    if (open.camera) lines.push(`Camera: ${fmtPose(open.camera)}`);
+    if (open.spectating !== null) lines.push(`Spectating entity ${open.spectating}`);
+    if (replay.recordingPlayerEntityId !== null) {
+      lines.push(`Recording player entity id: ${replay.recordingPlayerEntityId}`);
     }
-    const t = s.timeline;
     lines.push(
       t.positionKeyframes + t.timeKeyframes === 0
         ? 'Timeline: empty'

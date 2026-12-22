@@ -33,22 +33,42 @@ export type ErrorKind =
 export interface ReplayInfo {
   name: string;
   durationMs: number;
+  /** Only known for recordings made on a server; null for singleplayer recordings. */
   recordingPlayerEntityId: number | null;
   serverName: string;
   date: string;
   mcVersion: string;
 }
 
+export interface TimelineSummary {
+  positionKeyframes: number;
+  timeKeyframes: number;
+  durationVideoMs: number;
+}
+
+/**
+ * Bridge status. Every key is always present; with no replay open (`NO_REPLAY`, `OPENING`)
+ * `replay`, `replayMs`, `speed`, `paused`, `camera`, `spectating` and `timeline` are null.
+ */
 export interface Status {
   state: BridgeState;
   replay: ReplayInfo | null;
+  replayMs: number | null;
+  speed: number | null;
+  paused: boolean | null;
+  camera: Pose | null;
+  spectating: number | null;
+  timeline: TimelineSummary | null;
+  render: { jobId: string; framesDone: number; totalFrames: number } | null;
+}
+
+/** Status while a replay is open: the replay-specific fields are known. */
+export interface OpenStatus extends Status {
+  replay: ReplayInfo;
   replayMs: number;
   speed: number;
   paused: boolean;
-  camera: Pose | null;
-  spectating: number | null;
-  timeline: { positionKeyframes: number; timeKeyframes: number; durationVideoMs: number };
-  render: { jobId: string; framesDone: number; totalFrames: number } | null;
+  timeline: TimelineSummary;
 }
 
 export interface EnvCheck {
@@ -160,8 +180,11 @@ export interface RenderStatus {
   state: RenderJobState;
   framesDone: number;
   totalFrames: number;
+  /** For png-sequence this is a folder holding one PNG per frame. */
   outputPath: string;
   error?: string;
+  /** Error kind (see ErrorKind), present when state is FAILED. */
+  errorKind?: ErrorKind;
   elapsedMs: number;
 }
 

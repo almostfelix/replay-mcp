@@ -1,5 +1,5 @@
 import type { BridgeClient } from '../bridge/client.js';
-import type { Status, TrackPoint } from '../bridge/types.js';
+import type { OpenStatus, Status, TrackPoint } from '../bridge/types.js';
 import { BridgeUnavailableError, ReplayMcpError } from '../errors.js';
 import type { ShotResult, ShotType } from '../shots/shots.js';
 import type { TimelineAnalysis } from '../shots/validate.js';
@@ -56,24 +56,40 @@ export interface AppContext {
   plans: PlanStore;
   /** Cached entity tracks keyed by `${replay}:${entityId}:${step}`. */
   trackCache: Map<string, TrackPoint[]>;
+  /** Recording player inferred per replay name (when the replay doesn't say). */
+  recorderCache: Map<string, { entityId: number; label: string }>;
 }
 
 export function createContext(bridge: BridgeClient): AppContext {
-  return { bridge, plans: new PlanStore(), trackCache: new Map() };
+  return { bridge, plans: new PlanStore(), trackCache: new Map(), recorderCache: new Map() };
+}
+
+/**
+ * Narrow a status to one with an open replay. The replay-specific fields are null while no
+ * replay is open (PROTOCOL.md); defensively fill them in if a bridge leaves one out.
+ */
+export function asOpenStatus(status: Status): OpenStatus | undefined {
+  if (!status.replay) return undefined;
+  return {
+    ...status,
+    replay: status.replay,
+    replayMs: status.replayMs ?? 0,
+    speed: status.speed ?? 0,
+    paused: status.paused ?? false,
+    timeline: status.timeline ?? { positionKeyframes: 0, timeKeyframes: 0, durationVideoMs: 0 },
+  };
 }
 
 /** Status with an open replay, or a clear error. */
-export async function requireReplay(
-  ctx: AppContext,
-): Promise<Status & { replay: NonNullable<Status['replay']> }> {
-  const status = await ctx.bridge.call('status');
-  if (!status.replay) {
+export async function requireReplay(ctx: AppContext): Promise<OpenStatus> {
+  const status = asOpenStatus(await ctx.bridge.call('status'));
+  if (!status) {
     throw new ReplayMcpError(
       'No replay is open.',
       'Call list_replays, then open_replay with one of the names.',
     );
   }
-  return { ...status, replay: status.replay };
+  return status;
 }
 
 /** Status if the bridge is reachable, otherwise undefined (for tools that work offline). */
