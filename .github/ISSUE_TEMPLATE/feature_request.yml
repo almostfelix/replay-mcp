@@ -1,0 +1,15 @@
+name: Feature request
+description: A new shot type, tool, or workflow
+labels: [enhancement]
+body:
+  - type: textarea
+    id: prompt
+    attributes:
+      label: What would you like to ask Claude to do?
+      placeholder: "e.g. \"follow my elytra flight from 4:00 to 4:30, staying behind and above me\""
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details / alternatives
