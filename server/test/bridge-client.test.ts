@@ -86,7 +86,25 @@ describe('BridgeClient', () => {
       })
       .catch((e: unknown) => e)) as BridgeRpcError;
     expect(error.kind).toBe('INVALID_ARGUMENT');
+    expect(error.code).toBe(-32602);
     expect(error.problems.length).toBeGreaterThan(0);
+  });
+
+  it('reports null replay fields while no replay is open', async () => {
+    const b = await fake();
+    const client = new BridgeClient({ bridgeFile: b.bridgeFile });
+    const status = await client.call('status');
+    expect(status).toEqual({
+      state: 'NO_REPLAY',
+      replay: null,
+      replayMs: null,
+      speed: null,
+      paused: null,
+      camera: null,
+      spectating: null,
+      timeline: null,
+      render: null,
+    });
   });
 
   it('reports unknown methods', async () => {
@@ -95,6 +113,7 @@ describe('BridgeClient', () => {
     // @ts-expect-error deliberately unknown method
     const error = (await client.call('nope').catch((e: unknown) => e)) as BridgeRpcError;
     expect(error.code).toBe(-32601);
+    expect(error.kind).toBe('NOT_FOUND');
   });
 
   it('follows Minecraft to a new port/token after a restart', async () => {

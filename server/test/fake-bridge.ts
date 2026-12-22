@@ -90,6 +90,11 @@ export function recordingPlayerAt(ms: number): Vec3 {
 
 export interface FakeBridgeOptions {
   replays?: ReplaySummary[];
+  /**
+   * Entity id Replay Mod reports for the recording player. Default: known (as for a server
+   * recording). Pass null to simulate a singleplayer recording.
+   */
+  recordingPlayerEntityId?: number | null;
   /** Simulated render speed in frames per real second. */
   renderFps?: number;
   ffmpeg?: boolean;
@@ -102,6 +107,7 @@ interface RenderJob {
   startedAt: number;
   state: RenderStatus['state'];
   cancelledFrames?: number;
+  failure?: { kind: ErrorKind; message: string };
 }
 
 export class FakeBridge {
@@ -114,6 +120,14 @@ export class FakeBridge {
   openReplay: ReplaySummary | undefined;
   replayMs = 0;
   speed = 1;
+  paused = false;
+  /** Replay Mod may leave playback paused after a jump; simulate that. */
+  pauseOnSeek = true;
+  recordingPlayerEntityId: number | null;
+  /** Whether the second player (Alex) is in the replay. */
+  otherPlayerPresent = true;
+  /** Make the next render fail with this error kind. */
+  renderFailure: { kind: ErrorKind; message: string } | undefined;
   camera: Pose = { x: 0, y: 80, z: 0, yaw: 0, pitch: 0, roll: 0 };
   spectating: number | null = null;
   timeline: Timeline = emptyTimeline();
@@ -145,6 +159,10 @@ export class FakeBridge {
     this.replays = options.replays ?? DEFAULT_REPLAYS.map((r) => ({ ...r }));
     this.renderFps = options.renderFps ?? 3000;
     this.ffmpeg = options.ffmpeg ?? true;
+    this.recordingPlayerEntityId =
+      options.recordingPlayerEntityId === undefined
+        ? RECORDING_PLAYER_ID
+        : options.recordingPlayerEntityId;
   }
 
   async start(): Promise<{ port: number; bridgeFile: string; token: string }> {
@@ -208,28 +226,46 @@ export class FakeBridge {
     this.openReplay = replay;
     this.state = 'IDLE';
     this.replayMs = 0;
+    this.speed = 1;
+    this.paused = false;
     this.timeline = emptyTimeline();
     this.undoStack = [];
   }
 
   status(): Status {
     const job = [...this.renders.values()].find((j) => j.state === 'RUNNING');
+    const render = job
+      ? { jobId: job.jobId, framesDone: this.framesDone(job), totalFrames: job.totalFrames }
+      : null;
+    const replay = this.openReplay;
+    // PROTOCOL.md: every key present; replay-specific ones null while no replay is open.
+    if (!replay || this.state === 'NO_REPLAY' || this.state === 'OPENING') {
+      return {
+        state: this.state,
+        replay: null,
+        replayMs: null,
+        speed: null,
+        paused: null,
+        camera: null,
+        spectating: null,
+        timeline: null,
+        render,
+      };
+    }
     return {
       state: this.state,
-      replay: this.openReplay
-        ? {
-            name: this.openReplay.name,
-            durationMs: this.openReplay.durationMs,
-            recordingPlayerEntityId: RECORDING_PLAYER_ID,
-            serverName: this.openReplay.serverName,
-            date: this.openReplay.date,
-            mcVersion: this.openReplay.mcVersion,
-          }
-        : null,
+      replay: {
+        name: replay.name,
+        durationMs: replay.durationMs,
+        recordingPlayerEntityId: this.recordingPlayerEntityId,
+        serverName: replay.serverName,
+        date: replay.date,
+        mcVersion: replay.mcVersion,
+      },
       replayMs: this.replayMs,
       speed: this.speed,
-      paused: this.speed === 0,
-      camera: this.openReplay ? { ...this.camera } : null,
+      paused: this.paused,
+      camera: { ...this.camera },
       spectating: this.spectating,
       timeline: {
         positionKeyframes: this.timeline.positionKeyframes.length,
@@ -275,6 +311,22 @@ export class FakeBridge {
     }
     const id = body.id ?? null;
     const method = typeof body.method === 'string' ? body.method : '';
+    if (
+      body.params !== undefined &&
+      body.params !== null &&
+      (typeof body.params !== 'object' || Array.isArray(body.params))
+    ) {
+      json(res, 200, {
+        jsonrpc: '2.0',
+        id,
+        error: {
+          code: -32600,
+          message: 'params must be an object',
+          data: { kind: 'INVALID_ARGUMENT' },
+        },
+      });
+      return;
+    }
     const params = (body.params ?? {}) as Record<string, unknown>;
     this.calls.push({ method, params });
     try {
@@ -291,7 +343,7 @@ export class FakeBridge {
           jsonrpc: '2.0',
           id,
           error: {
-            code: -32000,
+            code: error.kind === 'INVALID_ARGUMENT' ? -32602 : -32000,
             message: error.message,
             data: { kind: error.kind, ...error.extra },
           },
@@ -300,7 +352,11 @@ export class FakeBridge {
         json(res, 200, {
           jsonrpc: '2.0',
           id,
-          error: { code: -32601, message: `Unknown method ${method}` },
+          error: {
+            code: -32601,
+            message: `Unknown method ${method}`,
+            data: { kind: 'NOT_FOUND' },
+          },
         });
       } else {
         json(res, 200, {
@@ -360,14 +416,16 @@ export class FakeBridge {
           throw new FakeRpcError('INVALID_ARGUMENT', 'replayMs out of range.');
         }
         this.replayMs = ms;
+        if (this.pauseOnSeek) this.paused = true;
         return { replayMs: ms };
       }
       case 'time.setSpeed': {
         const speed = num(p.speed, 'speed');
         if (speed < 0 || speed > 16)
           throw new FakeRpcError('INVALID_ARGUMENT', 'speed must be 0..16');
-        this.speed = speed;
-        return { speed, paused: speed === 0 };
+        if (speed > 0) this.speed = speed;
+        this.paused = speed === 0;
+        return { speed: this.speed, paused: this.paused };
       }
       case 'camera.get':
         this.requireReplay();
@@ -501,17 +559,21 @@ export class FakeBridge {
         yaw: 0,
         pitch: 0,
       },
-      {
-        id: OTHER_PLAYER_ID,
-        uuid: 'uuid-alex',
-        type: 'minecraft:player',
-        name: 'Alex',
-        x: 50,
-        y: 64,
-        z: 50,
-        yaw: 90,
-        pitch: 0,
-      },
+      ...(this.otherPlayerPresent
+        ? [
+            {
+              id: OTHER_PLAYER_ID,
+              uuid: 'uuid-alex',
+              type: 'minecraft:player',
+              name: 'Alex',
+              x: 50,
+              y: 64,
+              z: 50,
+              yaw: 90,
+              pitch: 0,
+            },
+          ]
+        : []),
       { id: 99, uuid: 'uuid-cow', type: 'minecraft:cow', x: 105, y: 64, z: 205, yaw: 0, pitch: 0 },
     ];
     const center = (p.center as Vec3 | undefined) ?? this.camera;
@@ -632,7 +694,8 @@ export class FakeBridge {
           : preset === 'png-sequence'
             ? ''
             : 'mp4';
-    const outputPath = `/game/replay_videos/${name}${ext ? `.${ext}` : ''}`;
+    // png-sequence writes a folder of frames; video presets a single file.
+    const outputPath = `/game/replay_videos/${name}${ext ? `.${ext}` : '/'}`;
     if (this.existingOutputs.has(outputPath) && p.overwrite !== true) {
       throw new FakeRpcError('INVALID_ARGUMENT', `${outputPath} already exists.`);
     }
@@ -648,6 +711,9 @@ export class FakeBridge {
     };
     this.renders.set(jobId, job);
     this.setState('RENDERING');
+    const failure = this.renderFailure;
+    this.renderFailure = undefined;
+    if (failure) job.failure = failure;
     clearInterval(this.renderTimer);
     this.renderTimer = setInterval(() => {
       if (job.state !== 'RUNNING') {
@@ -656,7 +722,12 @@ export class FakeBridge {
       }
       const framesDone = this.framesDone(job);
       this.emit('render.progress', { jobId, framesDone, totalFrames });
-      if (framesDone >= totalFrames) {
+      if (job.failure) {
+        job.cancelledFrames = framesDone;
+        job.state = 'FAILED';
+        clearInterval(this.renderTimer);
+        this.setState('IDLE');
+      } else if (framesDone >= totalFrames) {
         job.state = 'DONE';
         this.existingOutputs.add(outputPath);
         clearInterval(this.renderTimer);
@@ -689,6 +760,9 @@ export class FakeBridge {
       framesDone: this.framesDone(job),
       totalFrames: job.totalFrames,
       outputPath: job.outputPath,
+      ...(job.state === 'FAILED' && job.failure
+        ? { error: job.failure.message, errorKind: job.failure.kind }
+        : {}),
       elapsedMs: Date.now() - job.startedAt,
     };
   }
