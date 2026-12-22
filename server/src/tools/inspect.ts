@@ -1,9 +1,17 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { findDwellClusters, trackLength } from '../locations.js';
+import { ReplayMcpError } from '../errors.js';
 import { formatDuration, formatTime } from '../time/time.js';
 import { requireReplay, type AppContext } from './context.js';
-import { autoStep, getTrack, resolveEntity } from './tracks.js';
+import {
+  AmbiguousRecordingPlayerError,
+  autoStep,
+  getTrack,
+  resolveEntity,
+  resolveRecordingPlayer,
+  type ResolvedEntity,
+} from './tracks.js';
 import {
   fmtNum,
   fmtPose,
@@ -97,6 +105,8 @@ export function registerInspectTools(server: McpServer, ctx: AppContext): void {
         'Find notable places in the open replay so phrases like "my base" or "the farm" can be turned into coordinates. ' +
         'Returns: Replay Mod markers (named keyframes the user placed), the places where the recording player spent the most time ' +
         '(ranked by dwell time; the top one is usually their base/home), where the recording started, and other players present at the current time. ' +
+        'Singleplayer recordings do not name the recording player; it is then taken to be the only player in the replay. ' +
+        'If several players are present the result lists them: ask the user which one they are. ' +
         'The first call per replay can take tens of seconds while Replay Mod indexes entity positions. ' +
         'If the result is ambiguous, ask the user or take screenshots of the candidates.',
       inputSchema: z.object({
@@ -140,11 +150,29 @@ export function registerInspectTools(server: McpServer, ctx: AppContext): void {
         );
       }
 
-      if (include_track && replay.recordingPlayerEntityId !== null) {
+      let recorder: ResolvedEntity | undefined;
+      try {
+        recorder = await resolveRecordingPlayer(ctx, status);
+      } catch (error) {
+        if (error instanceof AmbiguousRecordingPlayerError) {
+          sections.push(
+            `Recording player: unknown. ${error.message} Ask the user which one they are; ` +
+              'then use get_player_path with that name to find where they spent their time.',
+          );
+        } else if (error instanceof ReplayMcpError) {
+          sections.push(`Recording player: not found (${error.message}).`);
+        } else {
+          throw error;
+        }
+      }
+      if (recorder)
+        sections.push(`Recording player: ${recorder.label}, entity id ${recorder.entityId}.`);
+
+      if (include_track && recorder) {
         const points = await getTrack(
           ctx,
           replay.name,
-          replay.recordingPlayerEntityId,
+          recorder.entityId,
           0,
           replay.durationMs,
           autoStep(replay.durationMs),
@@ -171,8 +199,6 @@ export function registerInspectTools(server: McpServer, ctx: AppContext): void {
               .join('\n'),
           );
         }
-      } else if (replay.recordingPlayerEntityId === null) {
-        sections.push('Recording player: not available in this replay.');
       }
 
       const { entities } = await ctx.bridge.call('world.entities', {
@@ -180,7 +206,7 @@ export function registerInspectTools(server: McpServer, ctx: AppContext): void {
         radius: 100_000,
         limit: 20,
       });
-      const others = entities.filter((e) => e.id !== replay.recordingPlayerEntityId);
+      const others = entities.filter((e) => e.id !== recorder?.entityId);
       sections.push(
         others.length
           ? [
@@ -209,7 +235,7 @@ export function registerInspectTools(server: McpServer, ctx: AppContext): void {
           .union([z.string(), z.number().int()])
           .default('me')
           .describe(
-            '"me" for the recording player, a player name present at the current time, or an entity id.',
+            '"me" for the recording player (for singleplayer recordings: the only player in the replay), a player name present at the current time, or an entity id.',
           ),
         from: TimeArg.optional().describe('Start time (default: start of the replay).'),
         to: TimeArg.optional().describe('End time (default: end of the replay).'),

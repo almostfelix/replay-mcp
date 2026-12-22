@@ -7,7 +7,7 @@ import { ORBIT_PACE_DEG_PER_S, planShot, type AimedPoint, type ShotSpec } from '
 import { samplePose, sampleReplayMs, timelineDuration } from '../shots/spline.js';
 import { analyzeTimeline, validateTimeline, type TimelineAnalysis } from '../shots/validate.js';
 import { formatTime } from '../time/time.js';
-import { tryStatus, type AppContext, type StoredPlan } from './context.js';
+import { asOpenStatus, tryStatus, type AppContext, type StoredPlan } from './context.js';
 import { getTrack, resolveEntity } from './tracks.js';
 import {
   fmtNum,
@@ -133,7 +133,9 @@ export const PlanShotInput = z.object({
   entity: z
     .union([z.string(), z.number().int()])
     .optional()
-    .describe('follow: "me" (recording player), a player name present now, or an entity id.'),
+    .describe(
+      'follow: "me" (the recording player; for singleplayer recordings the only player in the replay), a player name present now, or an entity id.',
+    ),
   distance: z
     .number()
     .positive()
@@ -259,10 +261,11 @@ async function buildSpec(
     case 'follow': {
       if (!status)
         throw new BridgeUnavailableError('a follow shot needs the entity path from Minecraft.');
-      if (!status.replay)
+      const open = asOpenStatus(status);
+      if (!open)
         throw new UserInputError('Open a replay first (follow shots read entity positions).');
-      const replay = status.replay;
-      const entity = await resolveEntity(ctx, { ...status, replay }, args.entity ?? 'me');
+      const replay = open.replay;
+      const entity = await resolveEntity(ctx, open, args.entity ?? 'me');
       const fromMs = time(args.from, 'from');
       const toMs = optionalTime(args.to, 'to') ?? fromMs;
       const track = await getTrack(ctx, replay.name, entity.entityId, fromMs, toMs, 250);
