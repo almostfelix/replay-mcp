@@ -1,0 +1,32 @@
+name: Bug report
+description: Something doesn't work as documented
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you asked Claude (or which tool was called), what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Minecraft, Replay Mod, Replay MCP mod, replay-mcp server (`npx replay-mcp --version`), Fabric Loader
+      placeholder: "MC 26.1.2, Replay Mod 2.6.28, Replay MCP 0.1.0, server 0.1.0, Loader 0.20.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: client
+    attributes:
+      label: MCP client
+      options: [Claude Code, Claude Desktop, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant lines from `.minecraft/logs/latest.log` (search for `replaymcp`) and the MCP server's stderr.
+      render: text

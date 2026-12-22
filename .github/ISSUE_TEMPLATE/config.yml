@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Replay Mod itself
+    url: https://github.com/ReplayMod/ReplayMod/issues
+    about: Bugs in Replay Mod that also happen without Replay MCP belong there.
