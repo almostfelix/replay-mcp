@@ -150,3 +150,38 @@ tasks.register('integrationTest') {
     description = 'Records a fixture replay and runs the end-to-end bridge self test in Minecraft.'
     dependsOn 'runClientGameTest', 'runSelfTest'
 }
+
+// --- End-to-end client for the MCP server ------------------------------------------------------
+// `./gradlew runE2eClient` starts a normal dev client (main sources only, no self test) with the
+// fixture replay in build/run/e2e/replay_recordings and the discovery file at
+// build/run/e2e/bridge.json, for server/test/e2e (npm run test:e2e).
+
+def e2eRunDir = 'build/run/e2e'
+
+loom {
+    runs {
+        e2eClient {
+            client()
+            name = 'E2E client'
+            runDir e2eRunDir
+        }
+    }
+}
+
+def prepareE2eClient = tasks.register('prepareE2eClient', Copy) {
+    description = 'Copies the fixture replay into the e2e game directory.'
+    mustRunAfter 'runClientGameTest'
+    def fixture = fixtureFile.get().asFile
+    doFirst {
+        if (!fixture.exists()) {
+            throw new GradleException("Missing ${fixture}: run ./gradlew runClientGameTest first")
+        }
+    }
+    from(fixture)
+    into(file("${e2eRunDir}/replay_recordings"))
+}
+
+tasks.named('runE2eClient') {
+    dependsOn prepareE2eClient
+    environment 'REPLAY_MCP_BRIDGE_FILE', file("${e2eRunDir}/bridge.json").absolutePath
+}
