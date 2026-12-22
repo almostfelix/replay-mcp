@@ -115,6 +115,8 @@ tasks.named('runClientGameTest') {
 
 def prepareSelfTest = tasks.register('prepareSelfTest', Copy) {
     description = 'Copies the fixture replay into the self-test game directory.'
+    // Ordering only: an existing fixture can be reused without recording a new one.
+    mustRunAfter 'runClientGameTest'
     def fixture = fixtureFile.get().asFile
     doFirst {
         if (!fixture.exists()) {
