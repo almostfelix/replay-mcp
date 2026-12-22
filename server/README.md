@@ -82,7 +82,7 @@ and positive pitch looks down.
 | Inspect   | `list_replays`                        | Recordings with duration, date, server and players                                                                    |
 |           | `open_replay` / `close_replay`        | Open a replay by name, or close it                                                                                    |
 |           | `get_status`                          | State, replay time, camera, timeline size and render progress                                                         |
-|           | `find_locations`                      | Markers, the places the recording player spent most time (the "my base" heuristic), spawn, other players              |
+|           | `find_locations`                      | Markers, named entities, the places the recording player spent most time (the "my base" heuristic), spawn, players    |
 |           | `get_player_path`                     | A player's or entity's positions over a time range                                                                    |
 | Shoot     | `plan_shot`                           | Builds an orbit, dolly, flyover, crane, follow, static or reveal shot without applying it. Returns stats and warnings |
 |           | `apply_shot`                          | Writes a plan into the timeline (`replace` or `append`)                                                               |
@@ -151,6 +151,35 @@ npm run format
 `test/fake-bridge.ts` implements the bridge protocol in memory (HTTP + SSE + discovery file), so
 you can work on tools without Minecraft. The contract lives in
 [`protocol/PROTOCOL.md`](../protocol/PROTOCOL.md).
+
+"me" means the recording player. Replay Mod only knows its entity id for recordings made on a
+server; for singleplayer recordings the server takes the only player entity in the replay, and
+if there are several it lists them so Claude can ask which one is you.
+
+### End-to-end test
+
+`npm run test:e2e` drives the built server over stdio with the MCP client, against a real
+Minecraft with the mod and Replay Mod, the way Claude would: `check_environment`, `list_replays`,
+`open_replay`, `find_locations` (marker, the "Base" armor stand, the player), a slow orbit around
+the base with `preview_shot` contact sheets, `apply_shot`, `get_timeline`, `play_preview` /
+`stop_preview`, `screenshot`, a 640x360 mp4 `render`, a follow shot of "me" and `close_replay`.
+It is not part of `npm test`. It needs a desktop session and `ffmpeg` on `PATH`.
+
+```sh
+cd mod
+./gradlew runClientGameTest   # once: records the fixture replay build/fixtures/selftest.mcpr
+./gradlew runE2eClient        # dev client with the fixture; leave it running
+# in another terminal
+cd server
+npm run test:e2e
+```
+
+The test waits up to 4 minutes for the game (`REPLAY_MCP_E2E_WAIT_MS`) and reads the discovery
+file at `mod/build/run/e2e/bridge.json` unless `REPLAY_MCP_BRIDGE_FILE` says otherwise.
+`REPLAY_MCP_E2E_REPLAY` picks another replay (default `selftest`). It logs every tool call and
+its result, and saves the contact sheets, the screenshot and a frame of the rendered video in
+`server/e2e-output/`: look at them, a passing run should show the gold "base" in every frame.
+The video itself lands in `mod/build/run/e2e/replay_videos/e2e-orbit.mp4`.
 
 ## License
 

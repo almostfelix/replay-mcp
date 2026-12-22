@@ -47,6 +47,7 @@ The game directory is `run/`. Recordings go into `run/replay_recordings/`, rende
 | `./gradlew runClientGameTest` | Fabric client game test: creates a world, builds a small gold "base", records it with Replay Mod and saves the replay to `build/fixtures/selftest.mcpr`. It also smoke-tests the bridge with no replay open. |
 | `./gradlew runSelfTest` | Starts a normal client with that fixture and calls every bridge method over HTTP: open, seek, camera, entities, track, timeline, preview, screenshots, a real render and cancel. Fails unless `build/selftest/report.json` says `passed`. |
 | `./gradlew integrationTest` | Both of the above, in order. |
+| `./gradlew runE2eClient` | A plain dev client with the fixture in `build/run/e2e/` and the discovery file at `build/run/e2e/bridge.json`, for the MCP server's end-to-end test (`cd server && npm run test:e2e`). |
 
 `build/selftest/` also gets the screenshots taken during the run (`*.jpg`, `*.png`) and a
 frame extracted from the rendered video, so you can check the framing by eye.

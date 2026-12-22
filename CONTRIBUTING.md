@@ -27,7 +27,16 @@ cd server && npm ci && npm test && npm run lint && npm run build
 # Mod (downloads Replay Mod from Modrinth's maven at build time)
 cd mod && ./gradlew build        # jar in mod/build/libs/
 ./gradlew runClient              # dev client with Replay Mod + Replay MCP
+./gradlew integrationTest        # records a fixture replay and runs the in-game bridge self test
+
+# End to end: MCP server ↔ mod ↔ Replay Mod (needs a desktop session and ffmpeg on PATH)
+cd mod && ./gradlew runClientGameTest   # once, records mod/build/fixtures/selftest.mcpr
+cd mod && ./gradlew runE2eClient        # leave the game running
+cd server && npm run test:e2e           # images in server/e2e-output/
 ```
+
+Run the end-to-end test when you change a tool, the bridge client or the mod, and look at the
+images it saves. See [server/README.md](server/README.md#end-to-end-test).
 
 Point Claude Code at your local build:
 
