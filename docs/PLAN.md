@@ -3,7 +3,7 @@
 Let Claude drive Minecraft Replay Mod: *"slow orbit around my base from 2:10 to 2:25"*
 → camera path built, previewed, rendered to video.
 
-Status: implementation underway. **Authoritative bridge contract: `protocol/PROTOCOL.md`** (this table is the original sketch). Planned (2026-12-22). Research basis: Replay Mod source at `stable` 2.6.28
+Status: M0–M5 implemented and verified in game (v0.1.0); M6 partly done (CI, release workflow). **Authoritative bridge contract: `protocol/PROTOCOL.md`** (this table is the original sketch). Planned (2026-12-22). Research basis: Replay Mod source at `stable` 2.6.28
 (`13ca343`), MCP spec 2026-07-28, MCP Fabric v1.1.0.
 
 ---
