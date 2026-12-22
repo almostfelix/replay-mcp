@@ -1,0 +1,150 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+base {
+    archivesName = 'replaymcp'
+}
+
+repositories {
+    // Replay Mod is not published to a regular Maven repository; Modrinth mirrors every release.
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'Modrinth'
+                url = 'https://api.modrinth.com/maven'
+            }
+        }
+        filter {
+            includeGroup 'maven.modrinth'
+        }
+    }
+    mavenCentral()
+}
+
+loom {
+    mods {
+        replaymcp {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = 'replaymcp-gametest'
+        enableGameTests = false
+        enableClientGameTests = true
+        eula = true
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+    // Replay Mod: compiled against, present in dev runs, never bundled (users install it themselves).
+    compileOnly "maven.modrinth:replaymod:${project.replaymod_version}"
+    localRuntime "maven.modrinth:replaymod:${project.replaymod_version}"
+    gametestCompileOnly "maven.modrinth:replaymod:${project.replaymod_version}"
+
+    testImplementation platform("org.junit:junit-bom:${project.junit_version}")
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+processResources {
+    def version = project.version
+    inputs.property 'version', version
+
+    filesMatching('fabric.mod.json') {
+        expand 'version': version
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 25
+    it.options.encoding = 'UTF-8'
+}
+
+java {
+    withSourcesJar()
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+test {
+    useJUnitPlatform()
+}
+
+jar {
+    from(rootProject.file('../LICENSE')) {
+        rename { "${it}_replaymcp" }
+    }
+}
+
+// --- Integration tests ------------------------------------------------------------------------
+// 1. runClientGameTest records a fixture replay in a fresh singleplayer world (client game test).
+// 2. runSelfTest opens that replay in a free-running client and exercises every bridge method
+//    over HTTP (see src/gametest/.../SelfTest.java). `./gradlew integrationTest` runs both.
+
+def fixtureFile = layout.buildDirectory.file('fixtures/selftest.mcpr')
+def selfTestRunDir = 'build/run/selfTest'
+def selfTestOutput = layout.buildDirectory.dir('selftest')
+
+loom {
+    runs {
+        selfTest {
+            client()
+            name = 'Self test'
+            source sourceSets.gametest
+            runDir selfTestRunDir
+        }
+    }
+}
+
+tasks.named('runClientGameTest') {
+    def fixture = fixtureFile.get().asFile
+    def bridgeFile = file('build/run/clientGameTest/bridge.json')
+    systemProperty 'replaymcp.fixture', fixture.absolutePath
+    environment 'REPLAY_MCP_BRIDGE_FILE', bridgeFile.absolutePath
+    outputs.file(fixture)
+}
+
+def prepareSelfTest = tasks.register('prepareSelfTest', Copy) {
+    description = 'Copies the fixture replay into the self-test game directory.'
+    def fixture = fixtureFile.get().asFile
+    doFirst {
+        if (!fixture.exists()) {
+            throw new GradleException("Missing ${fixture}: run ./gradlew runClientGameTest first")
+        }
+    }
+    from(fixture)
+    into(file("${selfTestRunDir}/replay_recordings"))
+}
+
+tasks.named('runSelfTest') {
+    dependsOn prepareSelfTest
+    mustRunAfter 'runClientGameTest'
+    def output = selfTestOutput.get().asFile
+    def bridgeFile = file("${selfTestRunDir}/bridge.json")
+    systemProperty 'replaymcp.selftest.output', output.absolutePath
+    environment 'REPLAY_MCP_BRIDGE_FILE', bridgeFile.absolutePath
+    doFirst {
+        output.deleteDir()
+    }
+    doLast {
+        def report = new File(output, 'report.json')
+        if (!report.exists() || !new groovy.json.JsonSlurper().parse(report).passed) {
+            throw new GradleException("Self test failed, see ${report}")
+        }
+    }
+}
+
+tasks.register('integrationTest') {
+    group = 'verification'
+    description = 'Records a fixture replay and runs the end-to-end bridge self test in Minecraft.'
+    dependsOn 'runClientGameTest', 'runSelfTest'
+}
