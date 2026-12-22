@@ -113,6 +113,11 @@ public final class SelfTest implements ClientModInitializer {
             markerMs[0] = markers.get(0).getAsJsonObject().get("replayMs").getAsInt();
             return markers.toString();
         });
+        step("EXPERIMENT playing", () -> {
+            bridge.result("camera.set", wrap("pose", pose(-8, -54, -8, -45, 30)));
+            Thread.sleep(1000);
+            return screenshot("00-playing", "jpeg", null);
+        });
         step("time.seek forward", () -> {
             int reached = obj(bridge.result("time.seek", params("replayMs", middle))).get("replayMs").getAsInt();
             check(Math.abs(reached - middle) <= 200, "reached " + reached);
