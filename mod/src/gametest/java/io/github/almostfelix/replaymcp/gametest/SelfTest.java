@@ -246,8 +246,15 @@ public final class SelfTest implements ClientModInitializer {
             request.addProperty("overwrite", true);
             request.addProperty("width", 640);
             request.addProperty("height", 360);
+            // Many frames, and cancel as soon as the first ones are done: a fixed sleep raced a
+            // fast machine finishing the whole render first.
+            request.addProperty("fps", 240);
             String jobId = obj(bridge.result("render.start", request)).get("jobId").getAsString();
-            Thread.sleep(1500);
+            long started = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+            while (obj(bridge.result("render.status", params("jobId", jobId))).get("framesDone").getAsInt() < 1) {
+                check(System.nanoTime() < started, "render started");
+                Thread.sleep(20);
+            }
             JsonObject job = obj(bridge.result("render.cancel", params("jobId", jobId)));
             check("CANCELLED".equals(job.get("state").getAsString()), "cancelled: " + job);
             long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
