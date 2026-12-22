@@ -6,9 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-22
+
+First release. Minecraft 26.1–26.1.2, Replay Mod 2.6.28, Fabric Loader ≥ 0.20.1.
+
 ### Added
 - Fabric mod (Minecraft 26.1.x, Replay Mod 2.6.28) embedding a token-protected localhost bridge.
-- MCP server with replay inspection, shot planning (orbit, dolly, crane, follow, static, reveal),
+- MCP server with replay inspection, shot planning (orbit, dolly, flyover, crane, follow, static, reveal),
   contact-sheet previews, timeline editing and video rendering with progress.
 - Bridge protocol v1 (`protocol/PROTOCOL.md`).
 - `find_locations` lists custom-named entities (name tags, labelled armor stands).
@@ -19,3 +23,9 @@ All notable changes to this project are documented here. The format follows
 - "me" works for singleplayer recordings: the recording player is the only player in the replay;
   with several players the tools list them so Claude can ask.
 - Screenshots right after a backward seek no longer show chunks that are still fading in.
+- Follow shots no longer swing round when the entity starts moving; camera turn rate is capped
+  (`max_turn_rate`, default 45°/s).
+- Opening a replay right after game start no longer crashes ("Block models not yet initialized").
+
+[Unreleased]: https://github.com/almostfelix/replay-mcp/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/almostfelix/replay-mcp/releases/tag/v0.1.0
