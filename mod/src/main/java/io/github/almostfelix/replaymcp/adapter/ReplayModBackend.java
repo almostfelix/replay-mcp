@@ -3,12 +3,10 @@ package io.github.almostfelix.replaymcp.adapter;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.replaymod.core.ReplayMod;
 import com.replaymod.lib.de.johni0702.minecraft.gui.utils.EventRegistrations;
-import com.replaymod.lib.de.johni0702.minecraft.gui.versions.Image;
 import com.replaymod.pathing.player.RealtimeTimelinePlayer;
 import com.replaymod.render.RenderSettings;
 import com.replaymod.render.ReplayModRender;
 import com.replaymod.render.events.ReplayRenderCallback;
-import com.replaymod.replay.NoGuiScreenshot;
 import com.replaymod.replay.ReplayHandler;
 import com.replaymod.replay.ReplayModReplay;
 import com.replaymod.replay.ReplaySender;
@@ -45,13 +43,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.world.entity.Entity;
 
-import javax.imageio.IIOImage;
-import javax.imageio.ImageIO;
-import javax.imageio.ImageWriteParam;
-import javax.imageio.ImageWriter;
-import javax.imageio.stream.ImageOutputStream;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -59,6 +50,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -539,41 +531,23 @@ public final class ReplayModBackend implements ReplayBackend {
         if (pose != null) {
             setCamera(pose);
         }
-        awaitChunks(3);
-        ListenableFuture<NoGuiScreenshot> pending = ClientThread.call("Taking the screenshot",
-                () -> NoGuiScreenshot.take(Minecraft.getInstance(), width, height));
-        NoGuiScreenshot shot = ClientThread.await("taking the screenshot", pending, SCREENSHOT_TIMEOUT_MS);
+        boolean previousHideGui = ClientThread.call("Hiding the GUI", FrameCapture::hideGui);
+        CompletableFuture<FrameCapture.Frame> pending;
+        try {
+            awaitChunks(FrameCapture.HIDDEN_GUI_FRAMES);
+        } finally {
+            pending = ClientThread.call("Taking the screenshot", () -> FrameCapture.readBack(previousHideGui));
+        }
+        FrameCapture.Frame frame = ClientThread.await("taking the screenshot", pending, SCREENSHOT_TIMEOUT_MS);
         LiveStatus live = liveStatus();
         byte[] data;
-        try (Image image = shot.getImage()) {
-            data = encode(image.toBufferedImage(), png, quality);
+        try {
+            data = FrameCapture.encode(FrameCapture.scale(frame, width, height), png, quality);
         } catch (IOException e) {
             throw new RpcException(ErrorKind.INTERNAL, "Encoding the screenshot failed: " + e.getMessage(), e);
         }
-        return new Screenshot(png ? "image/png" : "image/jpeg", data, shot.getWidth(), shot.getHeight(),
+        return new Screenshot(png ? "image/png" : "image/jpeg", data, width, height,
                 live == null ? 0 : live.replayMs(), live == null ? null : live.camera());
-    }
-
-    /** Encodes as PNG or JPEG (alpha is dropped: frames are opaque anyway). */
-    static byte[] encode(BufferedImage source, boolean png, float quality) throws IOException {
-        BufferedImage rgb = new BufferedImage(source.getWidth(), source.getHeight(), BufferedImage.TYPE_INT_RGB);
-        rgb.createGraphics().drawImage(source, 0, 0, null);
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        if (png) {
-            ImageIO.write(rgb, "png", out);
-            return out.toByteArray();
-        }
-        ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
-        try (ImageOutputStream stream = ImageIO.createImageOutputStream(out)) {
-            writer.setOutput(stream);
-            ImageWriteParam param = writer.getDefaultWriteParam();
-            param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
-            param.setCompressionQuality(quality);
-            writer.write(null, new IIOImage(rgb, null, null), param);
-        } finally {
-            writer.dispose();
-        }
-        return out.toByteArray();
     }
 
     // --- render ------------------------------------------------------------------------
