@@ -1,0 +1,24 @@
+# Gradle / Java
+.gradle/
+build/
+out/
+run/
+mod/libs/*.jar
+*.class
+
+# Node
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local
+.env
+*.log
