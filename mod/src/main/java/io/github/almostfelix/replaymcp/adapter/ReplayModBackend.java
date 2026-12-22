@@ -205,10 +205,15 @@ public final class ReplayModBackend implements ReplayBackend {
         }
     }
 
-    /** Best-effort wait until visible chunk sections are compiled (gives up silently after {@value #CHUNK_WAIT_MS} ms). */
+    /**
+     * Best-effort wait until visible chunk sections are compiled and no loading overlay is shown
+     * (gives up silently after {@value #CHUNK_WAIT_MS} ms).
+     */
     private void awaitChunks(int minFrames) throws RpcException {
-        ClientThread.await("rendering chunks", frames.waitFor(
-                () -> Minecraft.getInstance().levelRenderer.hasRenderedAllSections(), minFrames, CHUNK_WAIT_MS),
+        ClientThread.await("rendering chunks", frames.waitFor(() -> {
+            Minecraft mc = Minecraft.getInstance();
+            return mc.getOverlay() == null && mc.levelRenderer.hasRenderedAllSections();
+        }, minFrames, CHUNK_WAIT_MS),
                 CHUNK_WAIT_MS + 5_000);
     }
 
@@ -233,7 +238,7 @@ public final class ReplayModBackend implements ReplayBackend {
         Minecraft mc = Minecraft.getInstance();
         ReplayHandler handler = ReplayModReplay.instance.getReplayHandler();
         return handler != null && mc.level != null && handler.getCameraEntity() != null
-                && !(mc.screen instanceof LevelLoadingScreen);
+                && !(mc.screen instanceof LevelLoadingScreen) && mc.getOverlay() == null;
     }
 
     // --- replays -----------------------------------------------------------------------
