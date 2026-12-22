@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "replaymcp-gametest",
+  "version": "1.0.0",
+  "name": "Replay MCP integration tests",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": ["io.github.almostfelix.replaymcp.gametest.RecordFixtureGameTest"],
+    "client": ["io.github.almostfelix.replaymcp.gametest.SelfTest"]
+  },
+  "depends": {
+    "replaymcp": "*"
+  }
+}
