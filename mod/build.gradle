@@ -155,6 +155,49 @@ tasks.register('integrationTest') {
     dependsOn 'runClientGameTest', 'runSelfTest'
 }
 
+// --- Staged scene (Carpet fake players) ------------------------------------------------------
+// `./gradlew runStagedSceneGameTest` records build/fixtures/staged.mcpr: a client game test that
+// installs ../stage (Scarpet helpers + demo scene datapack) into a fresh world, stages a two-actor
+// scene with Carpet's fake players and saves screenshots and control metrics in build/staged/.
+// Not part of integrationTest: it needs Carpet and Mojang's profile servers for the skins.
+
+def stagedFixtureFile = layout.buildDirectory.file('fixtures/staged.mcpr')
+def stagedRunDir = 'build/run/stagedScene'
+
+loom {
+    runs {
+        stagedSceneGameTest {
+            client()
+            name = 'Staged scene game test'
+            source sourceSets.gametest
+            runDir stagedRunDir
+            programArgs '--username', 'Player0'
+        }
+    }
+}
+
+tasks.named('runStagedSceneGameTest') {
+    group = 'verification'
+    description = 'Stages a two-actor Carpet scene, records it with Replay Mod and saves build/fixtures/staged.mcpr.'
+    def fixture = stagedFixtureFile.get().asFile
+    def stageDir = rootProject.file('../stage')
+    def runDir = file(stagedRunDir)
+    systemProperty 'fabric.client.gametest', ''
+    systemProperty 'fabric.client.gametest.testModResourcesPath', file('src/gametest/resources').absolutePath
+    systemProperty 'replaymcp.gametest', 'staged'
+    systemProperty 'replaymcp.stage.dir', stageDir.absolutePath
+    systemProperty 'replaymcp.staged.fixture', fixture.absolutePath
+    systemProperty 'replaymcp.staged.output', layout.buildDirectory.dir('staged').get().asFile.absolutePath
+    environment 'REPLAY_MCP_BRIDGE_FILE', file("${stagedRunDir}/bridge.json").absolutePath
+    inputs.dir(stageDir)
+    outputs.file(fixture)
+    doFirst {
+        // A fresh game directory per take, like runClientGameTest.
+        runDir.deleteDir()
+        runDir.mkdirs()
+    }
+}
+
 // --- End-to-end client for the MCP server ------------------------------------------------------
 // `./gradlew runE2eClient` starts a normal dev client (main sources only, no self test) with the
 // fixture replay in build/run/e2e/replay_recordings and the discovery file at

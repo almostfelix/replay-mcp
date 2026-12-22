@@ -36,6 +36,9 @@ public class RecordFixtureGameTest implements FabricClientGameTest {
 
     @Override
     public void runTest(ClientGameTestContext context) {
+        if (System.getProperty("replaymcp.gametest") != null && !"fixture".equals(System.getProperty("replaymcp.gametest"))) {
+            return; // another game test run (e.g. runStagedSceneGameTest)
+        }
         context.runOnClient(mc -> ReplayMod.instance.getSettingsRegistry().set(Setting.RENAME_DIALOG, false));
         Path recordings;
         try {
