@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Staged-scene e2e test (`npm run test:e2e:staged`).
+
+### Fixed
+- Screenshots and previews no longer show the pause menu when the Minecraft window is in the
+  background.
+
+### Changed
+- npm releases use trusted publishing (no token) with provenance.
+
 ## [0.1.0] - 2026-12-22
 
 First release. Minecraft 26.1–26.1.2, Replay Mod 2.6.28, Fabric Loader ≥ 0.20.1.
