@@ -48,3 +48,13 @@ claude mcp add replay -- node /absolute/path/to/replay-mcp/server/dist/index.js
 
 Small focused PRs, imperative commit subjects ("Add crane shot"), tests for new behaviour.
 CI must be green. By contributing you agree your work is licensed under GPL-3.0-or-later.
+
+## Releasing (maintainers)
+
+1. Bump `version` in `mod/gradle.properties` and `server/package.json` (they must match).
+2. Move the `[Unreleased]` changelog entries under the new version.
+3. Commit, then tag and push: `git tag -a v0.2.0 -m "Replay MCP 0.2.0" && git push origin v0.2.0`.
+
+The `release` workflow checks the versions match the tag, builds and tests both halves,
+creates the GitHub release with the mod jar and publishes `replaymod-mcp` to npm through
+trusted publishing (no token; configured once on npmjs.com for `release.yml`).
