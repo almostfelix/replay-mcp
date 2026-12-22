@@ -56,7 +56,8 @@ public class RecordFixtureGameTest implements FabricClientGameTest {
             context.waitTicks(2 * TICKS_PER_SECOND);
             context.runOnClient(mc -> ReplayModRecording.instance.getConnectionEventHandler().getPacketListener().addMarker("base"));
             for (int i = 0; i < 8; i++) {
-                singleplayer.getServer().runCommand("tp @p ~0.5 ~ ~ ~10 ~");
+                // Relative coordinates must be relative to the player, not to the server console.
+                singleplayer.getServer().runCommand("execute as @p at @s run tp @s ~0.5 ~ ~ ~10 ~");
                 context.waitTicks(TICKS_PER_SECOND);
             }
         }
