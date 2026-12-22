@@ -324,6 +324,35 @@ describe('follow', () => {
     expect(validateTimeline(shot.timeline)).toEqual([]);
   });
 
+  it('starts behind the walking direction when the entity stands still first', () => {
+    // Stands at x=0 facing north (yaw 180) for 2 s, then walks east at 4 blocks/s.
+    const standThenWalk: TrackPoint[] = [];
+    for (let t = 0; t <= 8_000; t += 250) {
+      const x = t <= 2_000 ? 0 : ((t - 2_000) / 1000) * 4;
+      standThenWalk.push({ replayMs: 100_000 + t, x, y: 64, z: 0, yaw: 180, pitch: 0 });
+    }
+    const shot = planShot(
+      { type: 'follow', track: standThenWalk, smoothingMs: 0 },
+      { fromMs: 100_000, toMs: 108_000 },
+    );
+    const pos = shot.timeline.positionKeyframes;
+    // Already behind (west of) the subject while it stands, so no swing when it starts walking.
+    expect(pos[0]!.x).toBeCloseTo(-6, 0);
+    for (const k of pos) expect(wrapDegrees(k.yaw)).toBeCloseTo(-90, 0);
+  });
+
+  it('limits how fast the camera swings round on a sudden turn', () => {
+    const shot = planShot(
+      { type: 'follow', track, smoothingMs: 0, maxTurnRate: 45 },
+      { fromMs: 100_000, toMs: 120_000 },
+    );
+    const pos = shot.timeline.positionKeyframes;
+    for (let i = 1; i < pos.length; i++) {
+      const dt = (pos[i]!.videoMs - pos[i - 1]!.videoMs) / 1000 || 1;
+      expect(Math.abs(pos[i]!.yaw - pos[i - 1]!.yaw) / dt).toBeLessThanOrEqual(45 * 1.15);
+    }
+  });
+
   it('errors when the entity is absent', () => {
     expect(() => planShot({ type: 'follow', track: [] }, { fromMs: 0, toMs: 5000 })).toThrow(
       /fewer than 2/,

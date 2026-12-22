@@ -119,6 +119,8 @@ export interface FollowSpec {
   lookAtHeight?: number | undefined;
   /** Smoothing window in replay ms. Default 1500. */
   smoothingMs?: number | undefined;
+  /** Fastest the camera may swing around the entity, in degrees per second of video. Default 45. */
+  maxTurnRate?: number | undefined;
 }
 
 export interface StaticSpec {
@@ -519,6 +521,26 @@ function smoothByTime(
   return out;
 }
 
+/** Clamps how fast an (unwrapped) angle series may change, in degrees per second of `times`. */
+function limitTurnRate(
+  times: readonly number[],
+  angles: readonly number[],
+  maxDegPerSecond: number,
+): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < angles.length; i++) {
+    const target = angles[i] ?? 0;
+    const prev = out.at(-1);
+    if (prev === undefined || !(maxDegPerSecond > 0)) {
+      out.push(target);
+      continue;
+    }
+    const maxStep = (maxDegPerSecond * ((times[i] ?? 0) - (times[i - 1] ?? 0))) / 1000;
+    out.push(prev + Math.max(-maxStep, Math.min(maxStep, target - prev)));
+  }
+  return out;
+}
+
 const FOLLOW_MAX_KEYFRAMES = 300;
 
 export function follow(spec: FollowSpec, timing: ResolvedTiming): BuiltShot {
@@ -558,20 +580,36 @@ export function follow(spec: FollowSpec, timing: ResolvedTiming): BuiltShot {
   );
 
   // Heading from smoothed movement; hold the last heading while (nearly) standing still.
-  const rawHeadings: number[] = [];
-  let heading = pts[0]?.yaw ?? 0;
-  for (let i = 0; i < pts.length; i++) {
+  const movementHeading = (i: number): number | undefined => {
     const prev = Math.max(0, i - 1);
     const next = Math.min(pts.length - 1, i + 1);
     const dt = ((times[next] ?? 0) - (times[prev] ?? 0)) / 1000;
     const dx = (sx[next] ?? 0) - (sx[prev] ?? 0);
     const dz = (sz[next] ?? 0) - (sz[prev] ?? 0);
-    if (dt > 0 && Math.hypot(dx, dz) / dt > 0.5)
-      heading = unwrapAngle(yawOf(vec(dx, 0, dz)), heading);
-    else heading = unwrapAngle(heading, rawHeadings.at(-1) ?? heading);
+    return dt > 0 && Math.hypot(dx, dz) / dt > 0.5 ? yawOf(vec(dx, 0, dz)) : undefined;
+  };
+  // Start from the first real movement direction rather than where the entity happens to face,
+  // otherwise the camera swings round as soon as it starts walking.
+  let heading = pts[0]?.yaw ?? 0;
+  for (let i = 0; i < pts.length; i++) {
+    const h = movementHeading(i);
+    if (h !== undefined) {
+      heading = h;
+      break;
+    }
+  }
+  const rawHeadings: number[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const h = movementHeading(i);
+    heading = unwrapAngle(h ?? heading, heading);
     rawHeadings.push(heading);
   }
-  const headings = smoothByTime(times, rawHeadings, window);
+  const headings = limitTurnRate(
+    times,
+    smoothByTime(times, rawHeadings, window),
+    // The limit is per second of video; samples are spaced in replay time (replay = video × speed).
+    (spec.maxTurnRate ?? 45) / timing.speed,
+  );
 
   // Decimate to at most one keyframe per 250 video ms and FOLLOW_MAX_KEYFRAMES overall.
   const minGapVideoMs = Math.max(250, timing.videoDurationMs / FOLLOW_MAX_KEYFRAMES);

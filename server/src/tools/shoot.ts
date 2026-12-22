@@ -154,6 +154,13 @@ export const PlanShotInput = z.object({
   smoothing: TimeArg.optional().describe(
     'follow: smoothing window for the entity path (default 1.5s).',
   ),
+  max_turn_rate: z
+    .number()
+    .positive()
+    .optional()
+    .describe(
+      'follow: fastest the camera may swing around the entity when it changes direction, in degrees per second of video (default 45; lower = calmer).',
+    ),
   start_distance: z
     .number()
     .positive()
@@ -278,6 +285,7 @@ async function buildSpec(
         angle: args.angle,
         lookAtHeight: args.look_at_height,
         smoothingMs: optionalTime(args.smoothing, 'smoothing'),
+        maxTurnRate: args.max_turn_rate,
       };
     }
   }
