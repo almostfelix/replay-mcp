@@ -1,0 +1,32 @@
+name: mod
+
+on:
+  push:
+    branches: [main]
+    paths: ["mod/**", "protocol/**", ".github/workflows/mod.yml"]
+  pull_request:
+    paths: ["mod/**", "protocol/**", ".github/workflows/mod.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build and unit test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mod
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew build --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: replaymcp-jar
+          path: mod/build/libs/*.jar
+          if-no-files-found: error
