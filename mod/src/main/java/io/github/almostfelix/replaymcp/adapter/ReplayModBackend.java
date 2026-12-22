@@ -584,12 +584,12 @@ public final class ReplayModBackend implements ReplayBackend {
         if (pose != null) {
             setCamera(pose);
         }
-        boolean previousHideGui = ClientThread.call("Hiding the GUI", FrameCapture::hideGui);
+        FrameCapture.GuiState previousGui = ClientThread.call("Hiding the GUI", FrameCapture::hideGui);
         CompletableFuture<FrameCapture.Frame> pending;
         try {
             awaitChunks(FrameCapture.HIDDEN_GUI_FRAMES);
         } finally {
-            pending = ClientThread.call("Taking the screenshot", () -> FrameCapture.readBack(previousHideGui));
+            pending = ClientThread.call("Taking the screenshot", () -> FrameCapture.readBack(previousGui));
         }
         FrameCapture.Frame frame = ClientThread.await("taking the screenshot", pending, SCREENSHOT_TIMEOUT_MS);
         LiveStatus live = liveStatus();

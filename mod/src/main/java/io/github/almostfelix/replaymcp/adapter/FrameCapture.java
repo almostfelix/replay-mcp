@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import io.github.almostfelix.replaymcp.model.CoverCrop;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.PauseScreen;
 
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
@@ -34,19 +35,31 @@ final class FrameCapture {
     private FrameCapture() {
     }
 
-    /** Hides the GUI; returns the previous setting for {@link #readBack}. Client thread. */
-    static boolean hideGui() {
+    /** Options changed for a capture, restored by {@link #readBack}. */
+    record GuiState(boolean hideGui, boolean pauseOnLostFocus) {
+    }
+
+    /**
+     * Hides the HUD and clears the view for a capture. Client thread. An unfocused window opens
+     * the pause menu every tick (and a menu is drawn even with the HUD hidden), so pausing on lost
+     * focus is switched off until {@link #readBack} and an open pause menu is closed.
+     */
+    static GuiState hideGui() {
         Minecraft mc = Minecraft.getInstance();
-        boolean previous = mc.options.hideGui;
+        GuiState previous = new GuiState(mc.options.hideGui, mc.options.pauseOnLostFocus);
         mc.options.hideGui = true;
+        mc.options.pauseOnLostFocus = false;
+        if (mc.screen instanceof PauseScreen) {
+            mc.setScreen(null);
+        }
         return previous;
     }
 
     /**
-     * Queues a read-back of the last rendered frame and restores the GUI setting. Client thread,
+     * Queues a read-back of the last rendered frame and restores the options. Client thread,
      * at the start of a frame; the future completes when the GPU copy is available.
      */
-    static CompletableFuture<Frame> readBack(boolean previousHideGui) {
+    static CompletableFuture<Frame> readBack(GuiState previous) {
         Minecraft mc = Minecraft.getInstance();
         CompletableFuture<Frame> future = new CompletableFuture<>();
         try {
@@ -58,7 +71,8 @@ final class FrameCapture {
                 }
             });
         } finally {
-            mc.options.hideGui = previousHideGui;
+            mc.options.hideGui = previous.hideGui();
+            mc.options.pauseOnLostFocus = previous.pauseOnLostFocus();
         }
         return future;
     }
