@@ -70,7 +70,8 @@ export function registerLowLevelTools(server: McpServer, ctx: AppContext): void 
     {
       title: 'Seek',
       description:
-        'Jump the replay to a time. Seeking backwards restarts the replay internally and can take several seconds. The camera stays where it is.',
+        'Jump the replay to a time. Seeking backwards restarts the replay internally and can take several seconds. The camera stays where it is. ' +
+        'Playback may be left paused afterwards; the result says whether it is.',
       inputSchema: z.object({ time: TimeArg }),
       annotations: LOCAL,
     },
@@ -78,7 +79,15 @@ export function registerLowLevelTools(server: McpServer, ctx: AppContext): void 
       const { replayMs } = await ctx.bridge.call('time.seek', {
         replayMs: time(args.time, 'time'),
       });
-      return textResult(`Replay is at ${formatTime(replayMs)}.`);
+      // Replay Mod may leave playback paused after a jump (PROTOCOL.md): report what it did.
+      const { paused, speed } = await ctx.bridge.call('status');
+      const playback =
+        paused === true
+          ? 'Playback is paused (use set_speed to play).'
+          : paused === false
+            ? `Playback is running at speed ${speed ?? 1}.`
+            : '';
+      return textResult(`Replay is at ${formatTime(replayMs)}. ${playback}`.trim());
     }),
   );
 
