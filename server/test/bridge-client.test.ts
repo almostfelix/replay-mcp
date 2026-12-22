@@ -116,6 +116,23 @@ describe('BridgeClient', () => {
     expect(error.kind).toBe('NOT_FOUND');
   });
 
+  it('maps error codes to kinds when data.kind is missing', async () => {
+    const b = await fake();
+    const kindFor = async (code: number): Promise<string> => {
+      const fetchWithCode: typeof fetch = () =>
+        Promise.resolve(
+          new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, error: { code, message: 'x' } })),
+        );
+      const client = new BridgeClient({ bridgeFile: b.bridgeFile, fetch: fetchWithCode });
+      const error = (await client.call('status').catch((e: unknown) => e)) as BridgeRpcError;
+      return error.kind;
+    };
+    expect(await kindFor(-32602)).toBe('INVALID_ARGUMENT');
+    expect(await kindFor(-32600)).toBe('INVALID_ARGUMENT');
+    expect(await kindFor(-32601)).toBe('NOT_FOUND');
+    expect(await kindFor(-32000)).toBe('INTERNAL');
+  });
+
   it('follows Minecraft to a new port/token after a restart', async () => {
     const first = await fake();
     const client = new BridgeClient({ bridgeFile: first.bridgeFile });

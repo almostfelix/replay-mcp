@@ -260,7 +260,8 @@ export class BridgeClient {
 function toErrorKind(kind: string | undefined, code: number): ErrorKind {
   const known = ERROR_KINDS.find((k) => k === kind);
   if (known) return known;
-  if (code === -32602) return 'INVALID_ARGUMENT';
+  // PROTOCOL.md: -32602 bad params, -32600 malformed request, -32601 unknown method.
+  if (code === -32602 || code === -32600) return 'INVALID_ARGUMENT';
   if (code === -32601) return 'NOT_FOUND';
   return 'INTERNAL';
 }
