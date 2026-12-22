@@ -3,6 +3,10 @@ updates:
   - package-ecosystem: npm
     directory: /server
     schedule: { interval: weekly }
+    ignore:
+      # Types must match the oldest supported Node (engines: >=22).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       dev-dependencies: { dependency-type: development }
   - package-ecosystem: gradle
