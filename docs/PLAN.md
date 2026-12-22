@@ -3,7 +3,7 @@
 Let Claude drive Minecraft Replay Mod: *"slow orbit around my base from 2:10 to 2:25"*
 → camera path built, previewed, rendered to video.
 
-Status: planning (2026-12-22). Research basis: Replay Mod source at `stable` 2.6.28
+Status: implementation underway. **Authoritative bridge contract: `protocol/PROTOCOL.md`** (this table is the original sketch). Planned (2026-12-22). Research basis: Replay Mod source at `stable` 2.6.28
 (`13ca343`), MCP spec 2026-07-28, MCP Fabric v1.1.0.
 
 ---
@@ -68,7 +68,7 @@ error like `{code:"BUSY", state:"RENDERING", hint:"call render_cancel or wait"}`
 
 ## 3. Bridge protocol (mod side, v1)
 
-JSON-RPC 2.0 over `POST /rpc`. `GET /events` streams `state`, `progress`, `log`.
+JSON-RPC 2.0 over `POST /rpc`. `GET /events` streams `state` and `render.progress`.
 `GET /health` needs no auth. The discovery file `~/.replay-mcp/bridge.json` holds
 `{port, token, pid, modVersion, protocolVersion, mcVersion, replayModVersion}`.
 The port is chosen at launch and the file is deleted on shutdown.
@@ -78,10 +78,10 @@ The port is chosen at launch and the file is deleted on shutdown.
 | `status` | state, open replay, current/total time, camera pose, speed, paused |
 | `replays.list` | files in recording folder + metaData (duration, date, server, players) |
 | `replay.open {file}` / `replay.close` | `startReplay(file, checkModCompat=false, async=true)` |
-| `time.seek {ms}` / `time.setSpeed {x}` | resolves when the jump completes (backward jumps restart the replay) |
+| `time.seek {replayMs}` / `time.setSpeed {speed}` | resolves when the jump completes (backward jumps restart the replay) |
 | `camera.get` / `camera.set {x,y,z,yaw,pitch,roll}` / `camera.spectate {entityId}` | |
 | `world.entities {near?, types?}` | live entities at current time |
-| `world.entityTrack {entityId, fromMs, toMs, stepMs}` | via `EntityPositionTracker` (slow first load → job) |
+| `world.track {entityId, fromMs, toMs, stepMs}` | via `EntityPositionTracker` (slow first load → job) |
 | `world.markers` | `replayFile.getMarkers()` |
 | `world.surface {x,z,radius}` | heightmap samples, for picking camera heights or avoiding terrain |
 | `timeline.get` / `timeline.set {json}` / `timeline.clear` | Replay Mod `timelines.json` format; snapshot before replacing (undo) |
