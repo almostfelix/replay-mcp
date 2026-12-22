@@ -1,7 +1,9 @@
 name: release
 
-# Push a tag like v0.1.0 to build the mod jar, create a GitHub release and
-# (if the NPM_TOKEN secret is set) publish the MCP server to npm.
+# Push a tag like v0.1.0 to build the mod jar, create a GitHub release and publish the
+# MCP server to npm. npm publishing uses trusted publishing (OIDC): no token secret.
+# One-time setup on npmjs.com: package replaymod-mcp → Settings → Trusted publisher →
+# GitHub Actions, repository almostfelix/replay-mcp, workflow release.yml.
 on:
   push:
     tags: ["v*"]
@@ -13,8 +15,6 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
-    env:
-      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
     steps:
       - uses: actions/checkout@v7
 
@@ -50,9 +50,8 @@ jobs:
           gh release create "$GITHUB_REF_NAME" mod/build/libs/replaymcp-*[0-9].jar \
             --title "Replay MCP $GITHUB_REF_NAME" --generate-notes --verify-tag
 
-      - name: Publish server to npm
-        if: ${{ env.NPM_TOKEN != '' }}
+      - name: Publish server to npm (trusted publishing, with provenance)
         working-directory: server
-        env:
-          NODE_AUTH_TOKEN: ${{ env.NPM_TOKEN }}
-        run: npm publish --provenance --access public
+        run: |
+          npm install -g npm@latest   # trusted publishing needs npm >= 11.5.1
+          npm publish --access public
