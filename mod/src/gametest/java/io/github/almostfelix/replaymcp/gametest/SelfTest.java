@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.minecraft.client.Minecraft;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -68,9 +69,11 @@ public final class SelfTest implements ClientModInitializer {
     private void scenario() throws Exception {
         List<String> events = bridge.recordEvents();
         step("health", () -> bridge.health().toString());
+        String[] ffmpeg = new String[1];
         step("env.check", () -> {
             JsonObject env = obj(bridge.result("env.check", new JsonObject()));
             check(env.getAsJsonObject("ffmpeg").get("found").getAsBoolean(), "ffmpeg found");
+            ffmpeg[0] = env.getAsJsonObject("ffmpeg").get("path").getAsString();
             return env.toString();
         });
         step("replays.list", () -> {
@@ -103,9 +106,11 @@ public final class SelfTest implements ClientModInitializer {
             check(player[0] != null, "recording player present");
             return entities.toString();
         });
+        int[] markerMs = {0};
         step("world.markers", () -> {
             JsonArray markers = obj(bridge.result("world.markers", null)).getAsJsonArray("markers");
             check(!markers.isEmpty(), "marker recorded");
+            markerMs[0] = markers.get(0).getAsJsonObject().get("replayMs").getAsInt();
             return markers.toString();
         });
         step("time.seek forward", () -> {
@@ -139,7 +144,9 @@ public final class SelfTest implements ClientModInitializer {
             return result.toString();
         });
 
-        JsonObject timeline = orbit(px + 6, py, pz, 12, 8, 2000, Math.min(1000, middle), Math.min(3000, duration));
+        // The marker is placed after the structure is built, so the orbit starts there.
+        int orbitStart = Math.min(markerMs[0], duration - 2000);
+        JsonObject timeline = orbit(px + 6, py, pz, 12, 8, 2000, orbitStart, orbitStart + 2000);
         step("timeline.set invalid", () -> {
             JsonObject bad = new JsonObject();
             bad.add("positionKeyframes", new JsonArray());
@@ -198,7 +205,8 @@ public final class SelfTest implements ClientModInitializer {
             return solid.toString();
         });
         step("world.track", () -> {
-            JsonObject query = params("entityId", status.getAsJsonObject("replay").get("recordingPlayerEntityId").getAsInt());
+            // recordingPlayerEntityId is null for singleplayer recordings, so use the player found above.
+            JsonObject query = params("entityId", player[0].get("id").getAsInt());
             query.addProperty("fromMs", 0);
             query.addProperty("toMs", duration);
             query.addProperty("stepMs", 500);
@@ -226,6 +234,7 @@ public final class SelfTest implements ClientModInitializer {
             Path video = Path.of(job.get("outputPath").getAsString());
             check(Files.size(video) > 1000, "video written");
             Files.writeString(output.resolve("render.txt"), video.toAbsolutePath() + "\n");
+            extractFrame(ffmpeg[0], video, output.resolve("04-render-frame.png"));
             return job.toString();
         });
         step("render.cancel", () -> {
@@ -312,6 +321,14 @@ public final class SelfTest implements ClientModInitializer {
         Files.write(target, bytes);
         check(bytes.length > 1000, "image has content");
         return target + " replayMs=" + shot.get("replayMs") + " pose=" + shot.get("pose");
+    }
+
+    /** Saves the middle frame of the rendered video for inspection. */
+    private static void extractFrame(String ffmpeg, Path video, Path target) throws Exception {
+        Process process = new ProcessBuilder(ffmpeg, "-y", "-loglevel", "error", "-ss", "1", "-i", video.toString(),
+                "-frames:v", "1", target.toString()).redirectErrorStream(true).start();
+        process.getInputStream().transferTo(OutputStream.nullOutputStream());
+        check(process.waitFor() == 0 && Files.exists(target), "frame extracted");
     }
 
     private String state() throws Exception {
