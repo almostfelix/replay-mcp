@@ -22,3 +22,6 @@ Thumbs.db
 # Local
 .env
 *.log
+
+# Server end-to-end test output
+server/e2e-output/
