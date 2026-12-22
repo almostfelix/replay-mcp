@@ -105,6 +105,7 @@ export function registerInspectTools(server: McpServer, ctx: AppContext): void {
         'Find notable places in the open replay so phrases like "my base" or "the farm" can be turned into coordinates. ' +
         'Returns: Replay Mod markers (named keyframes the user placed), the places where the recording player spent the most time ' +
         '(ranked by dwell time; the top one is usually their base/home), where the recording started, and other players present at the current time. ' +
+        'Also lists custom-named entities (name tags, labelled armor stands) present at the current time. ' +
         'Singleplayer recordings do not name the recording player; it is then taken to be the only player in the replay. ' +
         'If several players are present the result lists them: ask the user which one they are. ' +
         'The first call per replay can take tens of seconds while Replay Mod indexes entity positions. ' +
@@ -201,12 +202,25 @@ export function registerInspectTools(server: McpServer, ctx: AppContext): void {
         }
       }
 
-      const { entities } = await ctx.bridge.call('world.entities', {
-        types: ['minecraft:player'],
+      const { entities: everything } = await ctx.bridge.call('world.entities', {
         radius: 100_000,
-        limit: 20,
+        limit: 1000,
       });
+      const entities = everything.filter((e) => e.type === 'minecraft:player');
       const others = entities.filter((e) => e.id !== recorder?.entityId);
+      // Custom-named entities (name tags, labelled armor stands) often mark places.
+      const named = everything.filter((e) => e.type !== 'minecraft:player' && e.name).slice(0, 30);
+      if (named.length) {
+        sections.push(
+          [
+            `Named entities at ${formatTime(status.replayMs)} (name tags often mark places):`,
+            ...named.map(
+              (e) =>
+                `- "${e.name ?? ''}" (${e.type.replace(/^minecraft:/, '')}, id ${e.id}) at ${fmtVec(e)}`,
+            ),
+          ].join('\n'),
+        );
+      }
       sections.push(
         others.length
           ? [

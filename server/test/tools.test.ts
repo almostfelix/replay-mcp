@@ -110,6 +110,8 @@ describe('inspect tools', () => {
     expect(Math.abs(Number(firstCandidate?.[3]) - BASE.z)).toBeLessThan(8);
     expect(text).toMatch(/Alex \(id 34\)/);
     expect(text).toMatch(/Start of recording: \(0, 64, 0\)/);
+    expect(text).toMatch(/- "Storage" \(armor_stand, id 98\) at \(104, 64, 198\)/);
+    expect(text).not.toMatch(/"cow"|cow, id/);
 
     const filtered = await h.text('find_locations', { query: 'mine', include_track: false });
     expect(filtered).toMatch(/Mine entrance/);

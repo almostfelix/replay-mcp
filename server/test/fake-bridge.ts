@@ -575,6 +575,17 @@ export class FakeBridge {
           ]
         : []),
       { id: 99, uuid: 'uuid-cow', type: 'minecraft:cow', x: 105, y: 64, z: 205, yaw: 0, pitch: 0 },
+      {
+        id: 98,
+        uuid: 'uuid-stand',
+        type: 'minecraft:armor_stand',
+        name: 'Storage',
+        x: 104,
+        y: 64,
+        z: 198,
+        yaw: 0,
+        pitch: 0,
+      },
     ];
     const center = (p.center as Vec3 | undefined) ?? this.camera;
     const radius = typeof p.radius === 'number' ? p.radius : 128;
