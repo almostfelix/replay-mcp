@@ -132,6 +132,56 @@ describe('inspect tools', () => {
     expect(firstText(missing)).toMatch(/Players present now: Steve, Alex/);
   });
 
+  it('infers the recording player of a singleplayer recording', async () => {
+    h.bridge.recordingPlayerEntityId = null;
+    h.bridge.otherPlayerPresent = false;
+    h.bridge.open();
+    const status = await h.text('get_status');
+    expect(status).not.toMatch(/Recording player entity id/);
+    const text = await h.text('find_locations', {});
+    expect(text).toMatch(/Recording player: Steve \(the only player in the replay\), entity id 12/);
+    const firstCandidate = /1\. \(([-\d.]+), ([-\d.]+), ([-\d.]+)\)/.exec(text);
+    expect(Math.abs(Number(firstCandidate?.[1]) - BASE.x)).toBeLessThan(8);
+    expect(text).toMatch(/Other players at 0:00\.000: none/);
+    const me = await h.text('get_player_path', { player: 'me', from: '0:00', to: '1:00' });
+    expect(me).toMatch(/Steve \(the only player in the replay\) \(id 12\)/);
+  });
+
+  it('asks which player is "me" when a singleplayer replay has several players', async () => {
+    h.bridge.recordingPlayerEntityId = null;
+    h.bridge.open();
+    const text = await h.text('find_locations', {});
+    expect(text).toMatch(/Recording player: unknown/);
+    expect(text).toMatch(/Steve \(id 12\), Alex \(id 34\)/);
+    expect(text).toMatch(/Ask the user/);
+    expect(text).not.toMatch(/spent the most time/);
+    const me = await h.call('get_player_path', { player: 'me' });
+    expect(me.isError).toBe(true);
+    expect(firstText(me)).toMatch(/2 players are in it: Steve \(id 12\), Alex \(id 34\)/);
+    expect(firstText(me)).toMatch(/Hint: Ask the user which player they are/);
+    const follow = await h.call('plan_shot', { type: 'follow', entity: 'me', from: 0, to: 5 });
+    expect(follow.isError).toBe(true);
+    expect(firstText(follow)).toMatch(/Ask the user/);
+  });
+
+  it('samples other times when no player is present at the current time', async () => {
+    h.bridge.recordingPlayerEntityId = null;
+    h.bridge.otherPlayerPresent = false;
+    h.bridge.open();
+    h.bridge.replayMs = 100_000;
+    // Simulate the recorder being absent at 1:40 only.
+    const original = h.bridge['entities'].bind(h.bridge);
+    h.bridge['entities'] = (p: Record<string, unknown>) =>
+      h.bridge.replayMs === 100_000 ? [] : original(p);
+    const me = await h.text('get_player_path', { player: 'me', from: '0:00', to: '0:10' });
+    expect(me).toMatch(/Steve \(the only player in the replay\) \(id 12\)/);
+    const seeks = h.bridge.calls
+      .filter((c) => c.method === 'time.seek')
+      .map((c) => c.params.replayMs);
+    expect(seeks.at(-1)).toBe(100_000);
+    expect(h.bridge.replayMs).toBe(100_000);
+  });
+
   it('needs an open replay for find_locations', async () => {
     const r = await h.call('find_locations', {});
     expect(r.isError).toBe(true);
@@ -291,8 +341,15 @@ describe('low-level tools', () => {
   });
 
   it('seeks, sets speed and moves the camera', async () => {
-    expect(await h.text('seek', { time: '2:10' })).toBe('Replay is at 2:10.000.');
+    expect(await h.text('seek', { time: '2:10' })).toBe(
+      'Replay is at 2:10.000. Playback is paused (use set_speed to play).',
+    );
     expect(h.bridge.replayMs).toBe(130_000);
+    h.bridge.pauseOnSeek = false;
+    await h.text('set_speed', { speed: 2 });
+    expect(await h.text('seek', { time: '2:00' })).toBe(
+      'Replay is at 2:00.000. Playback is running at speed 2.',
+    );
     expect(await h.text('set_speed', { speed: 0 })).toBe('Playback paused.');
     expect(await h.text('set_camera', { x: 1, y: 2, z: 3, yaw: 45 })).toMatch(
       /\(1, 2, 3\) yaw 45 pitch 0/,
@@ -372,6 +429,23 @@ describe('output tools', () => {
     expect(started).toMatch(/Started render r1: 3600 frames/);
     expect(await h.text('render_status', { job_id: 'r1' })).toMatch(/Render r1: (RUNNING|DONE)/);
     expect(await h.text('cancel_render', { job_id: 'r1' })).toMatch(/Render r1: (CANCELLED|DONE)/);
+    expect(await h.text('render_status', { job_id: 'r1' })).toMatch(
+      /Output folder \(one PNG per frame\): \/game\/replay_videos\/long\//,
+    );
+  });
+
+  it('reports a failed render with its error kind', async () => {
+    h.bridge.open();
+    const id = planId(await h.text('plan_shot', { type: 'orbit', target: BASE, from: 0, to: 5 }));
+    await h.text('apply_shot', { plan_id: id });
+    h.bridge.renderFailure = { kind: 'REPLAY_MOD_ERROR', message: 'encoder crashed' };
+    const r = await h.call('render', { output_name: 'broken' });
+    expect(r.isError).toBe(true);
+    const text = firstText(r);
+    expect(text).toMatch(/Render failed/);
+    expect(text).toMatch(/Error \(REPLAY_MOD_ERROR\): encoder crashed/);
+    expect(text).toMatch(/Hint: Replay Mod reported an error/);
+    expect(text).toMatch(/Output: \/game\/replay_videos\/broken\.mp4/);
   });
 
   it('rejects path-like output names and bad resolutions', async () => {
