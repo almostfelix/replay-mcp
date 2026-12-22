@@ -243,6 +243,8 @@ describe('replay-mcp end to end (real Minecraft)', () => {
     await saveImage(preview, 'follow-contact-sheet.jpg');
     const path = textOf(await tool('get_player_path', { player: 'me', step: '1s' }));
     expect(path).toMatch(/the only player in the replay/);
+    // The fixture player walks a few blocks after the marker.
+    expect(Number(/Distance travelled: ([\d.]+) blocks/.exec(path)?.[1])).toBeGreaterThanOrEqual(2);
   });
 
   it('close_replay', async () => {
