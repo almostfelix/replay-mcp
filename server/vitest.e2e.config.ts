@@ -4,6 +4,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: ['test/e2e/**/*.e2e.ts'],
+    exclude: ['test/e2e/staged/**'],
     environment: 'node',
     testTimeout: 600_000,
     hookTimeout: 300_000,

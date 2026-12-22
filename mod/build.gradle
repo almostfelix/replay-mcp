@@ -225,6 +225,10 @@ def prepareE2eClient = tasks.register('prepareE2eClient', Copy) {
         }
     }
     from(fixture)
+    // The staged Carpet scene too, when runStagedSceneGameTest has recorded it (npm run test:e2e:staged).
+    from(layout.buildDirectory.dir('fixtures')) {
+        include 'staged.mcpr'
+    }
     into(file("${e2eRunDir}/replay_recordings"))
 }
 
