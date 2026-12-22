@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "replaymcp",
+  "version": "${version}",
+  "name": "Replay MCP",
+  "description": "Lets an MCP client (such as Claude) drive the Replay Mod: open replays, seek, place the camera, build keyframe timelines, preview, take screenshots and render videos.",
+  "authors": ["almostfelix"],
+  "contact": {
+    "homepage": "https://github.com/almostfelix/replay-mcp",
+    "sources": "https://github.com/almostfelix/replay-mcp",
+    "issues": "https://github.com/almostfelix/replay-mcp/issues"
+  },
+  "license": "GPL-3.0-or-later",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["io.github.almostfelix.replaymcp.ReplayMcpClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": ">=26.1 <26.2",
+    "java": ">=25",
+    "fabric-api": "*",
+    "replaymod": "*"
+  }
+}
