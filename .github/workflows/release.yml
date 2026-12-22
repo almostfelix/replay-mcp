@@ -1,0 +1,56 @@
+name: release
+
+# Push a tag like v0.1.0 to build the mod jar, create a GitHub release and
+# (if the NPM_TOKEN secret is set) publish the MCP server to npm.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check tag matches versions
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          mod=$(grep '^version=' mod/gradle.properties | cut -d= -f2)
+          srv=$(node -p "require('./server/package.json').version")
+          echo "tag=$tag mod=$mod server=$srv"
+          test "$tag" = "$mod" && test "$tag" = "$srv"
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 25 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build mod
+        working-directory: mod
+        run: ./gradlew build
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: Build and test server
+        working-directory: server
+        run: npm ci && npm test && npm run build
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" mod/build/libs/replaymcp-*[0-9].jar \
+            --title "Replay MCP $GITHUB_REF_NAME" --generate-notes --verify-tag
+
+      - name: Publish server to npm
+        if: ${{ env.NODE_AUTH_TOKEN != '' }}
+        working-directory: server
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --provenance --access public
