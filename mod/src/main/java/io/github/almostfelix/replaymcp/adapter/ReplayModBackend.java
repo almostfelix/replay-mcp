@@ -251,6 +251,10 @@ public final class ReplayModBackend implements ReplayBackend {
     @Override
     public ReplayMetadata openReplay(String name) throws RpcException {
         Path file = library.resolve(name);
+        // Starting a replay during the startup resource reload crashes the game ("Block models
+        // not yet initialized"), so wait until the loading overlay is gone.
+        awaitFrames("the game to finish loading resources", () -> Minecraft.getInstance().getOverlay() == null,
+                1, OPEN_TIMEOUT_MS);
         ClientThread.call("Opening " + name, OPEN_TIMEOUT_MS, () -> {
             stopPreviewNow();
             ReplayHandler old = ReplayModReplay.instance.getReplayHandler();
