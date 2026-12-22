@@ -107,7 +107,7 @@ and positive pitch looks down.
 | `dolly`   | `start`, `end` (optionally with yaw/pitch), `look_at`                                                                                                                                   |
 | `flyover` | `start`, `end`, `altitude`, `tilt` (30° down)                                                                                                                                           |
 | `crane`   | `position`, `rise`, `look_at` or `pitch_start`/`pitch_end`                                                                                                                              |
-| `follow`  | `entity` ("me", a player name or an id), `distance` (6), `follow_height` (3), `angle`, `smoothing`                                                                                      |
+| `follow`  | `entity` ("me", a player name or an id), `distance` (6), `follow_height` (3), `angle`, `smoothing`, `max_turn_rate` (45°/s)                                                             |
 | `static`  | `position`, plus `look_at` or yaw/pitch                                                                                                                                                 |
 | `reveal`  | `target`, `start_distance` (4) → `end_distance` (40), `height` → `end_height`, `sweep`                                                                                                  |
 
