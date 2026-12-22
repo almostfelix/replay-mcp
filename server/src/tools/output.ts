@@ -2,6 +2,7 @@ import type { McpServer, ServerContext } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { subscribeEvents } from '../bridge/events.js';
 import type { RenderPreset, RenderStatus } from '../bridge/types.js';
+import { hintForKind } from '../errors.js';
 import { formatDuration, formatTime } from '../time/time.js';
 import type { AppContext } from './context.js';
 import { parseResolution, safe, textResult, time, TimeArg } from './util.js';
@@ -15,13 +16,28 @@ const PRESETS = [
 ] as const satisfies readonly RenderPreset[];
 const POLL_MS = 2_000;
 
+/** "Output: file" or, for png-sequence (a folder per PROTOCOL.md), "Output folder: ...". */
+export function describeOutput(outputPath: string): string {
+  const base =
+    outputPath
+      .replace(/[\\/]+$/, '')
+      .split(/[\\/]/)
+      .at(-1) ?? '';
+  const isFolder = /[\\/]$/.test(outputPath) || !base.includes('.');
+  return isFolder ? `Output folder (one PNG per frame): ${outputPath}` : `Output: ${outputPath}`;
+}
+
 export function describeRender(s: RenderStatus): string {
   const pct = s.totalFrames > 0 ? ((100 * s.framesDone) / s.totalFrames).toFixed(0) : '0';
   const lines = [
     `Render ${s.jobId}: ${s.state} · ${s.framesDone}/${s.totalFrames} frames (${pct}%) · ${formatDuration(s.elapsedMs)} elapsed`,
-    `Output: ${s.outputPath}`,
+    describeOutput(s.outputPath),
   ];
-  if (s.error) lines.push(`Error: ${s.error}`);
+  if (s.error || s.errorKind) {
+    lines.push(`Error${s.errorKind ? ` (${s.errorKind})` : ''}: ${s.error ?? 'render failed'}`);
+    const hint = s.errorKind ? hintForKind(s.errorKind) : undefined;
+    if (hint) lines.push(`Hint: ${hint}`);
+  }
   if (s.state === 'RUNNING' && s.framesDone > 0 && s.totalFrames > s.framesDone) {
     const remaining = (s.elapsedMs / s.framesDone) * (s.totalFrames - s.framesDone);
     lines.push(`About ${formatDuration(remaining)} remaining.`);
@@ -177,7 +193,7 @@ export function registerOutputTools(server: McpServer, ctx: AppContext): void {
       });
       if (final.state === 'DONE') {
         return textResult(
-          `Render finished in ${formatDuration(final.elapsedMs)}.\nOutput: ${final.outputPath}`,
+          `Render finished in ${formatDuration(final.elapsedMs)}.\n${describeOutput(final.outputPath)}`,
         );
       }
       if (final.state === 'RUNNING') {
@@ -243,7 +259,7 @@ export function registerOutputTools(server: McpServer, ctx: AppContext): void {
         `Window: ${env.window.width}x${env.window.height}${env.window.focused ? '' : ' (not focused; keep it un-minimised for screenshots and renders)'}`,
         `Recordings folder: ${env.recordingsDir}`,
         `Render output folder: ${env.rendersDir}`,
-        `State: ${status.state}${status.replay ? ` · replay ${status.replay.name} at ${formatTime(status.replayMs)}` : ''}`,
+        `State: ${status.state}${status.replay ? ` · replay ${status.replay.name} at ${formatTime(status.replayMs ?? 0)}` : ''}`,
       ];
       return textResult(lines.join('\n'));
     }),

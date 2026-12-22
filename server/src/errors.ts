@@ -50,6 +50,11 @@ const DEFAULT_HINTS: Record<ErrorKind, string | undefined> = {
   INTERNAL: undefined,
 };
 
+/** Default advice for an error kind, if there is any. */
+export function hintForKind(kind: ErrorKind): string | undefined {
+  return DEFAULT_HINTS[kind];
+}
+
 /** A JSON-RPC error returned by the bridge, mapped from `data.kind`. */
 export class BridgeRpcError extends ReplayMcpError {
   override name = 'BridgeRpcError';
