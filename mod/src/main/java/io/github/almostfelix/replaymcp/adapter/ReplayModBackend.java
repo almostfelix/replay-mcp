@@ -41,6 +41,8 @@ import io.github.almostfelix.replaymcp.model.TrackPoint;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
+import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
+import net.minecraft.util.Util;
 import net.minecraft.world.entity.Entity;
 
 import java.io.IOException;
@@ -67,6 +69,10 @@ public final class ReplayModBackend implements ReplayBackend {
     private static final long CLOSE_TIMEOUT_MS = 30_000;
     private static final long SEEK_TIMEOUT_MS = 60_000;
     private static final long CHUNK_WAIT_MS = 5_000;
+    /** Consecutive frames the chunk state must be settled before a seek or screenshot proceeds. */
+    private static final int CHUNK_STABLE_FRAMES = 5;
+    /** Time without chunk activity before the chunks count as settled. */
+    private static final long CHUNK_QUIET_NANOS = TimeUnit.MILLISECONDS.toNanos(100);
     private static final long SCREENSHOT_TIMEOUT_MS = 15_000;
     private static final long TRACKER_TIMEOUT_MS = 180_000;
     private static final long FFMPEG_CACHE_MS = 60_000;
@@ -86,6 +92,9 @@ public final class ReplayModBackend implements ReplayBackend {
     /** Metadata of the replay {@link #openReplay} is opening, consumed by the opened event. */
     private volatile ReplayMetadata opening;
     private long lastSnapshotNanos;
+    /** Last frame on which chunks were loading or sections compiling. Client thread only. */
+    private long lastChunkActivityNanos;
+    private int lastLoadedChunks = -1;
     private Preview preview;
     private String cachedFfmpeg;
     private long cachedFfmpegNanos;
@@ -121,6 +130,7 @@ public final class ReplayModBackend implements ReplayBackend {
 
     private void pump() {
         try {
+            trackChunkActivity();
             frames.onFrame();
             long now = System.nanoTime();
             if (now - lastSnapshotNanos > SNAPSHOT_INTERVAL_NANOS) {
@@ -206,15 +216,49 @@ public final class ReplayModBackend implements ReplayBackend {
     }
 
     /**
-     * Best-effort wait until visible chunk sections are compiled and no loading overlay is shown
-     * (gives up silently after {@value #CHUNK_WAIT_MS} ms).
+     * Best-effort wait until chunks have stopped arriving, visible sections are compiled and have
+     * finished fading in, and no loading overlay is shown (gives up silently after
+     * {@value #CHUNK_WAIT_MS} ms). After a backward seek the world is rebuilt and chunks keep
+     * arriving for a while, so the state must hold for {@value #CHUNK_STABLE_FRAMES} frames
+     * (see {@link #trackChunkActivity}).
      */
     private void awaitChunks(int minFrames) throws RpcException {
+        int[] streak = {0};
         ClientThread.await("rendering chunks", frames.waitFor(() -> {
-            Minecraft mc = Minecraft.getInstance();
-            return mc.getOverlay() == null && mc.levelRenderer.hasRenderedAllSections();
+            boolean settled = Minecraft.getInstance().getOverlay() == null
+                    && System.nanoTime() - lastChunkActivityNanos >= CHUNK_QUIET_NANOS;
+            streak[0] = settled ? streak[0] + 1 : 0;
+            return streak[0] >= CHUNK_STABLE_FRAMES;
         }, minFrames, CHUNK_WAIT_MS),
                 CHUNK_WAIT_MS + 5_000);
+    }
+
+    /**
+     * Notes the time whenever chunks are still arriving, sections are queued for compiling, or a
+     * visible section is still fading in (the "chunk fade-in time" video setting makes freshly
+     * compiled sections translucent for a moment, which would show up as holes in captures).
+     */
+    private void trackChunkActivity() {
+        Minecraft mc = Minecraft.getInstance();
+        int chunks = mc.level == null ? -1 : mc.level.getChunkSource().getLoadedChunksCount();
+        boolean busy = chunks != lastLoadedChunks;
+        if (!busy && mc.level != null) {
+            busy = !mc.levelRenderer.hasRenderedAllSections() || anySectionFading(mc);
+        }
+        if (busy) {
+            lastChunkActivityNanos = System.nanoTime();
+        }
+        lastLoadedChunks = chunks;
+    }
+
+    private static boolean anySectionFading(Minecraft mc) {
+        long now = Util.getMillis();
+        for (SectionRenderDispatcher.RenderSection section : mc.levelRenderer.getVisibleSections()) {
+            if (section.getVisibility(now) < 1.0f) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static ReplayHandler handler() throws RpcException {
