@@ -25,3 +25,6 @@ Thumbs.db
 
 # Server end-to-end test output
 server/e2e-output/
+
+# Rendered videos
+renders/
