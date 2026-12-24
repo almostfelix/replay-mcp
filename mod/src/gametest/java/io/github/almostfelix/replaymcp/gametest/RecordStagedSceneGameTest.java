@@ -201,12 +201,13 @@ public class RecordStagedSceneGameTest implements FabricClientGameTest {
         Integer arrivedTick;
         Sample arrivedAt;
         double maxY = Double.NEGATIVE_INFINITY;
+        /** Of the way to the mark; what the actor walks after arriving does not count. */
         double pathLength;
 
         void add(Sample s) {
             if (last != null) {
                 double step = Math.hypot(s.x - last.x, s.z - last.z);
-                pathLength += step;
+                pathLength += arrived() ? 0 : step;
                 still = step < 0.005 ? still + 1 : 0;
             }
             maxY = Math.max(maxY, s.y);
@@ -238,12 +239,12 @@ public class RecordStagedSceneGameTest implements FabricClientGameTest {
             o.addProperty("path_length", round(pathLength));
             o.addProperty("straight_line", round(Math.hypot(mark[0] - start.x, mark[1] - start.z)));
             o.addProperty("max_y_above_ground", round(maxY - GROUND_Y));
-            // Largest sideways distance from the straight start-to-mark line while walking.
+            // Largest sideways distance from the straight start-to-mark line on the way there.
             double dx = mark[0] - start.x;
             double dz = mark[1] - start.z;
             double len = Math.hypot(dx, dz);
             double deviation = 0;
-            for (Sample s : samples) {
+            for (Sample s : arrived() ? samples.subList(0, arrivedTick + 1) : samples) {
                 deviation = Math.max(deviation, Math.abs((s.x - start.x) * dz - (s.z - start.z) * dx) / len);
             }
             o.addProperty("max_sideways_deviation", round(deviation));
