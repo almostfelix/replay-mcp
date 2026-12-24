@@ -14,6 +14,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -35,7 +36,7 @@ import java.util.stream.Stream;
 
 /**
  * Stages a two-actor scene with Carpet fake players and records it with Replay Mod: installs
- * {@code stage/scarpet/stage.sc} and the demo scene datapack ({@code stage/datapack}) into a fresh
+ * the stage app ({@code stage/scarpet}) and the demo scene datapack ({@code stage/datapack}) into a fresh
  * singleplayer world, runs {@code /function scene:start}, places markers at the beats, takes
  * screenshots of the live take, measures how well the actors hit their marks, and saves the replay
  * to {@code replaymcp.staged.fixture}.
@@ -47,8 +48,8 @@ public class RecordStagedSceneGameTest implements FabricClientGameTest {
     private static final int TICKS_PER_SECOND = 20;
     /** Scene ticks, matching stage/datapack/data/scene/function/start.mcfunction. */
     private static final int WALK_TICK = 40;
-    private static final int TALK_TICK = 180;
-    private static final int END_TICK = 300;
+    private static final int TALK_TICK = 185;
+    private static final int END_TICK = 420;
     /** Marks from walk.mcfunction (x, z). */
     private static final Map<String, double[]> MARKS = Map.of("Steve", new double[] {1.5, -1.2}, "Alex", new double[] {1.5, 1.2});
     private static final List<String> ACTORS = List.of("Steve", "Alex");
@@ -75,13 +76,13 @@ public class RecordStagedSceneGameTest implements FabricClientGameTest {
         }
         Set<Path> before = replays(recordings);
         JsonObject metrics = new JsonObject();
-        StringBuilder csv = new StringBuilder("tick,actor,x,y,z,yaw,head_yaw,on_ground\n");
+        StringBuilder csv = new StringBuilder("tick,actor,x,y,z,yaw,pitch,on_ground,sprinting,sneaking,swinging,item\n");
 
         try (TestSingleplayerContext singleplayer = context.worldBuilder().create()) {
             singleplayer.getClientLevel().waitForChunksRender();
             TestServerContext server = singleplayer.getServer();
             Path world = server.computeOnServer(s -> s.getWorldPath(LevelResource.ROOT)).toAbsolutePath().normalize();
-            copy(stageDir.resolve("scarpet/stage.sc"), world.resolve("scripts/stage.sc"));
+            copyTree(stageDir.resolve("scarpet"), world.resolve("scripts"));
             copyTree(stageDir.resolve("datapack"), world.resolve("datapacks/stage_demo"));
             server.runCommand("script load stage");
             server.runCommand("reload");
@@ -111,8 +112,9 @@ public class RecordStagedSceneGameTest implements FabricClientGameTest {
                 int t = tick;
                 List<Sample> samples = server.computeOnServer(s -> sample(s, t));
                 for (Sample sample : samples) {
-                    csv.append(String.format(Locale.ROOT, "%d,%s,%.4f,%.4f,%.4f,%.2f,%.2f,%b%n",
-                            t, sample.name, sample.x, sample.y, sample.z, sample.yaw, sample.headYaw, sample.onGround));
+                    csv.append(String.format(Locale.ROOT, "%d,%s,%.4f,%.4f,%.4f,%.2f,%.2f,%b,%b,%b,%b,%s%n",
+                            t, sample.name, sample.x, sample.y, sample.z, sample.yaw, sample.pitch, sample.onGround,
+                            sample.sprinting, sample.sneaking, sample.swinging, sample.item));
                     tracks.get(sample.name).add(sample);
                 }
                 if (!spawnMarked && samples.size() == ACTORS.size()) {
@@ -128,7 +130,7 @@ public class RecordStagedSceneGameTest implements FabricClientGameTest {
                     marker(context, "talk");
                 }
                 ActorTrack steve = tracks.get("Steve");
-                if (!stepShot && steve.last != null && steve.last.y > GROUND_Y + 0.9 && steve.last.x > -7.5 && steve.last.x < -3.5) {
+                if (!stepShot && steve.last != null && steve.last.y > GROUND_Y + 0.9 && steve.last.x > -8.5 && steve.last.x < -3.5) {
                     stepShot = true;
                     screenshot(context, output, "03-steve-on-step");
                 }
@@ -141,9 +143,10 @@ public class RecordStagedSceneGameTest implements FabricClientGameTest {
                         server.runCommand("tp " + me + " -2.5 -58.4 0 -90 5");
                         context.runOnClient(mc -> mc.options.hideGui = false);
                     }
-                    case 190 -> screenshot(context, output, "05-talk-closeup");
-                    case 214 -> screenshot(context, output, "06-alex-jumps");
-                    case 262 -> screenshot(context, output, "07-admire");
+                    case 195 -> screenshot(context, output, "05-talk-closeup");
+                    case 241 -> screenshot(context, output, "06-alex-jumps");
+                    case 280 -> screenshot(context, output, "07-admire");
+                    case 340 -> screenshot(context, output, "08-tour");
                     default -> { }
                 }
                 context.waitTick();
@@ -174,14 +177,17 @@ public class RecordStagedSceneGameTest implements FabricClientGameTest {
         }
     }
 
-    private record Sample(String name, double x, double y, double z, float yaw, float headYaw, boolean onGround) { }
+    private record Sample(String name, double x, double y, double z, float yaw, float pitch, boolean onGround,
+                          boolean sprinting, boolean sneaking, boolean swinging, String item) { }
 
     private static List<Sample> sample(MinecraftServer server, int tick) {
         List<Sample> samples = new ArrayList<>();
         for (String name : ACTORS) {
             ServerPlayer p = server.getPlayerList().getPlayerByName(name);
             if (p != null) {
-                samples.add(new Sample(name, p.getX(), p.getY(), p.getZ(), p.getYRot(), p.getYHeadRot(), p.onGround()));
+                samples.add(new Sample(name, p.getX(), p.getY(), p.getZ(), p.getYRot(), p.getXRot(), p.onGround(),
+                        p.isSprinting(), p.isShiftKeyDown(), p.swinging,
+                        BuiltInRegistries.ITEM.getKey(p.getMainHandItem().getItem()).getPath()));
             }
         }
         return samples;
@@ -207,7 +213,7 @@ public class RecordStagedSceneGameTest implements FabricClientGameTest {
             samples.add(s);
             last = s;
             double[] mark = MARKS.get(s.name);
-            if (arrivedTick == null && pathLength > 2 && still >= 3 && Math.hypot(s.x - mark[0], s.z - mark[1]) < 1.5) {
+            if (arrivedTick == null && pathLength > 2 && still >= 3 && Math.hypot(s.x - mark[0], s.z - mark[1]) < 0.75) {
                 arrivedAt = s;
                 arrivedTick = samples.size() - 1;
             }
@@ -248,10 +254,6 @@ public class RecordStagedSceneGameTest implements FabricClientGameTest {
                 o.addProperty("walk_seconds", round(walkTicks / (double) TICKS_PER_SECOND));
                 o.addProperty("arrived_at", String.format(Locale.ROOT, "%.2f %.2f %.2f", arrivedAt.x, arrivedAt.y, arrivedAt.z));
             }
-            Sample end = samples.getLast();
-            o.addProperty("final_error_blocks", round(Math.hypot(end.x - mark[0], end.z - mark[1])));
-            o.addProperty("final_yaw", round(end.yaw));
-            o.addProperty("final_head_yaw", round(end.headYaw));
             return o;
         }
 
