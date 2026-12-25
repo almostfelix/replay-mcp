@@ -1,6 +1,7 @@
 package io.github.almostfelix.replaymcp.command;
 
 import io.github.almostfelix.replaymcp.command.handlers.CameraCommands;
+import io.github.almostfelix.replaymcp.command.handlers.FaceCommands;
 import io.github.almostfelix.replaymcp.command.handlers.PreviewCommands;
 import io.github.almostfelix.replaymcp.command.handlers.RenderCommands;
 import io.github.almostfelix.replaymcp.command.handlers.ScreenshotCommands;
@@ -28,6 +29,7 @@ public final class Commands implements AutoCloseable {
         new CameraCommands(backend).register(dispatcher);
         new WorldCommands(backend).register(dispatcher);
         new SkinCommands(backend).register(dispatcher);
+        new FaceCommands(backend).register(dispatcher);
         new TimelineCommands(backend).register(dispatcher);
         new PreviewCommands(backend, stateMachine).register(dispatcher);
         new ScreenshotCommands(backend, stateMachine).register(dispatcher);

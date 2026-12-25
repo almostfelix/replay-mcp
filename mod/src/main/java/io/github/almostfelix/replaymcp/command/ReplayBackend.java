@@ -2,6 +2,8 @@ package io.github.almostfelix.replaymcp.command;
 
 import io.github.almostfelix.replaymcp.model.EntityInfo;
 import io.github.almostfelix.replaymcp.model.EnvInfo;
+import io.github.almostfelix.replaymcp.model.FaceInfo;
+import io.github.almostfelix.replaymcp.model.FacePlan;
 import io.github.almostfelix.replaymcp.model.LiveStatus;
 import io.github.almostfelix.replaymcp.model.MarkerInfo;
 import io.github.almostfelix.replaymcp.model.Pose;
@@ -100,6 +102,14 @@ public interface ReplayBackend {
 
     /** Gives {@code player}, or everyone for {@code null}, the recorded skin back. */
     void resetSkin(String player) throws RpcException;
+
+    // --- faces -------------------------------------------------------------------------
+
+    /** Players whose face does something in the open replay. */
+    List<FaceInfo> faces() throws RpcException;
+
+    /** Replaces what the face of {@code player} does and remembers it for this replay. */
+    void setFace(String player, FacePlan plan) throws RpcException;
 
     // --- timeline ----------------------------------------------------------------------
 

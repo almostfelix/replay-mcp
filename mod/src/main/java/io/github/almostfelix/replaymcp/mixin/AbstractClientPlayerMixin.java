@@ -1,5 +1,6 @@
 package io.github.almostfelix.replaymcp.mixin;
 
+import io.github.almostfelix.replaymcp.adapter.FaceAdapter;
 import io.github.almostfelix.replaymcp.adapter.SkinAdapter;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.world.entity.player.PlayerSkin;
@@ -8,13 +9,14 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Lets players in a replay wear another skin. */
+/** Lets players in a replay wear another skin and make faces. */
 @Mixin(AbstractClientPlayer.class)
 abstract class AbstractClientPlayerMixin {
     @Inject(method = "getSkin", at = @At("RETURN"), cancellable = true)
-    private void replaymcp$wearChosenSkin(CallbackInfoReturnable<PlayerSkin> info) {
+    private void replaymcp$changeSkin(CallbackInfoReturnable<PlayerSkin> info) {
+        AbstractClientPlayer player = (AbstractClientPlayer) (Object) this;
         PlayerSkin recorded = info.getReturnValue();
-        PlayerSkin worn = SkinAdapter.worn((AbstractClientPlayer) (Object) this, recorded);
+        PlayerSkin worn = FaceAdapter.animated(player, SkinAdapter.worn(player, recorded));
         if (worn != recorded) {
             info.setReturnValue(worn);
         }

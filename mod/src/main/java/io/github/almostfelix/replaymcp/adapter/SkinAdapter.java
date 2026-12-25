@@ -58,9 +58,9 @@ public final class SkinAdapter {
     /** Puts the remembered skins on after a replay was opened. */
     private volatile Thread dressing;
 
-    SkinAdapter(Path gameDir) {
+    SkinAdapter(Path gameDir, Looks looks) {
         folder = gameDir.resolve("replay_skins");
-        looks = new Looks(gameDir.resolve("config").resolve("replaymcp-looks.json"));
+        this.looks = looks;
     }
 
     /** The skin to draw {@code player} with; called by the game for every frame. */

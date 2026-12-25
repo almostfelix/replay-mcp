@@ -27,7 +27,10 @@ import io.github.almostfelix.replaymcp.command.RpcException;
 import io.github.almostfelix.replaymcp.model.EntityInfo;
 import io.github.almostfelix.replaymcp.model.EnvInfo;
 import io.github.almostfelix.replaymcp.model.ExecutableLocator;
+import io.github.almostfelix.replaymcp.model.FaceInfo;
+import io.github.almostfelix.replaymcp.model.FacePlan;
 import io.github.almostfelix.replaymcp.model.LiveStatus;
+import io.github.almostfelix.replaymcp.model.Looks;
 import io.github.almostfelix.replaymcp.model.MarkerInfo;
 import io.github.almostfelix.replaymcp.model.Pose;
 import io.github.almostfelix.replaymcp.model.RenderPreset;
@@ -84,7 +87,9 @@ public final class ReplayModBackend implements ReplayBackend {
 
     private final ReplayLibrary library = new ReplayLibrary();
     private final TimelineAdapter timelines = new TimelineAdapter();
-    private final SkinAdapter skins = new SkinAdapter(FabricLoader.getInstance().getGameDir());
+    private final Looks looks = new Looks(FabricLoader.getInstance().getConfigDir().resolve("replaymcp-looks.json"));
+    private final SkinAdapter skins = new SkinAdapter(FabricLoader.getInstance().getGameDir(), looks);
+    private final FaceAdapter faces = new FaceAdapter(looks);
     private final FrameWaiter frames = new FrameWaiter();
     private final EventRegistrations replayModEvents = new EventRegistrations();
 
@@ -135,7 +140,9 @@ public final class ReplayModBackend implements ReplayBackend {
         try {
             trackChunkActivity();
             ReplayMetadata replay = current;
-            skins.follow(replay == null ? null : replay.name());
+            String name = replay == null ? null : replay.name();
+            skins.follow(name);
+            faces.follow(name);
             frames.onFrame();
             long now = System.nanoTime();
             if (now - lastSnapshotNanos > SNAPSHOT_INTERVAL_NANOS) {
@@ -399,6 +406,18 @@ public final class ReplayModBackend implements ReplayBackend {
     @Override
     public void resetSkin(String player) throws RpcException {
         skins.reset(player);
+    }
+
+    // --- faces -------------------------------------------------------------------------
+
+    @Override
+    public List<FaceInfo> faces() throws RpcException {
+        return faces.info();
+    }
+
+    @Override
+    public void setFace(String player, FacePlan plan) throws RpcException {
+        faces.set(player, plan);
     }
 
     // --- time & camera -----------------------------------------------------------------
