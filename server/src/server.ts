@@ -3,6 +3,7 @@ import { BridgeClient, type BridgeClientOptions } from './bridge/client.js';
 import { registerPrompts } from './prompts.js';
 import { registerResources } from './resources.js';
 import { createContext, type AppContext } from './tools/context.js';
+import { registerFaceTools } from './tools/faces.js';
 import { registerInspectTools } from './tools/inspect.js';
 import { registerLowLevelTools } from './tools/lowlevel.js';
 import { registerOutputTools } from './tools/output.js';
@@ -27,6 +28,7 @@ export function createServer(ctx: AppContext): McpServer {
   registerShootTools(server, ctx);
   registerLowLevelTools(server, ctx);
   registerSkinTools(server, ctx);
+  registerFaceTools(server, ctx);
   registerOutputTools(server, ctx);
   registerResources(server, ctx);
   registerPrompts(server);

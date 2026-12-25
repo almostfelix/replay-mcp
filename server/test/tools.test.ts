@@ -32,12 +32,14 @@ describe('discovery surface', () => {
         'apply_shot',
         'cancel_render',
         'check_environment',
+        'clear_expressions',
         'clear_timeline',
         'close_replay',
         'find_locations',
         'get_player_path',
         'get_status',
         'get_timeline',
+        'list_expressions',
         'list_replays',
         'list_skins',
         'look_at',
@@ -51,6 +53,7 @@ describe('discovery surface', () => {
         'seek',
         'set_skin',
         'set_camera',
+        'set_expressions',
         'set_speed',
         'set_timeline',
         'stop_preview',
@@ -514,6 +517,61 @@ describe('skins', () => {
     const r = await h.call('set_skin', { player: 'Steve', skin: 'nope' });
     expect(r.isError).toBe(true);
     expect(firstText(r)).toMatch(/No skin "nope"/);
+  });
+});
+
+describe('expressions', () => {
+  it('adds cues with sensible lengths and shows them', async () => {
+    h.bridge.open();
+    const text = await h.text('set_expressions', {
+      player: 'steve',
+      cues: [
+        { expression: 'smile', at: '0:14' },
+        { expression: 'wink-left', at: '0:15' },
+        { expression: 'look', at: 16, for: '2s', look: 'alex' },
+        { expression: 'look', at: 18, until: 19, look: 'up-right' },
+        { expression: 'talk', at: 20, until: '0:21.5', strength: 0.5 },
+      ],
+    });
+    expect(h.bridge.faces[0]?.cues).toEqual([
+      { fromMs: 14_000, toMs: null, expression: 'smile', strength: 1 },
+      { fromMs: 15_000, toMs: 15_450, expression: 'wink-left', strength: 1 },
+      { fromMs: 16_000, toMs: 18_000, expression: 'look', strength: 1, lookAt: 'Alex' },
+      { fromMs: 18_000, toMs: 19_000, expression: 'look', strength: 1, lookX: -1, lookY: -1 },
+      { fromMs: 20_000, toMs: 21_500, expression: 'talk', strength: 0.5 },
+    ]);
+    expect(text).toMatch(/Steve \(blinks naturally\)/);
+    expect(text).toMatch(/smile from 0:14\.000 on/);
+    expect(text).toMatch(/look at Alex 0:16\.000–0:18\.000/);
+  });
+
+  it('keeps earlier cues unless asked to replace them, and clears a time range', async () => {
+    h.bridge.open();
+    const cue = (at: number, expression = 'sad'): object => ({ expression, at, for: 1 });
+    await h.text('set_expressions', { player: 'Alex', cues: [cue(1), cue(5)] });
+    await h.text('set_expressions', { player: 'Alex', cues: [cue(9, 'angry')], idle: false });
+    expect(h.bridge.faces[0]).toMatchObject({ idle: false, cues: [{}, {}, {}] });
+    await h.text('clear_expressions', { player: 'Alex', from: 4, to: 7 });
+    expect(h.bridge.faces[0]?.cues.map((c) => c.fromMs)).toEqual([1000, 9000]);
+    await h.text('set_expressions', { player: 'Alex', cues: [cue(3)], replace: true });
+    expect(h.bridge.faces[0]?.cues.map((c) => c.fromMs)).toEqual([3000]);
+    await h.text('clear_expressions', { player: 'Alex' });
+    expect(h.bridge.faces).toEqual([]);
+    expect(await h.text('list_expressions')).toMatch(/Nobody/);
+  });
+
+  it('says when a skin has no recognisable face and rejects impossible cues', async () => {
+    h.bridge.open();
+    h.bridge.faceFound.set('Alex', false);
+    expect(
+      await h.text('set_expressions', { player: 'Alex', cues: [{ expression: 'smile', at: 1 }] }),
+    ).toMatch(/no eyes/i);
+    const bad = async (cue: object): Promise<string> =>
+      firstText(await h.call('set_expressions', { player: 'Steve', cues: [cue] }));
+    expect(await bad({ expression: 'look', at: 1 })).toMatch(/`look`/);
+    expect(await bad({ expression: 'smile', at: 5, until: 4 })).toMatch(/after/);
+    expect(await bad({ expression: 'smile', at: 5, until: 6, for: 1 })).toMatch(/either/);
+    expect(await bad({ expression: 'smile', at: '99:00' })).toMatch(/ends at/);
   });
 });
 
