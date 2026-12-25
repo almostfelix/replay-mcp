@@ -50,8 +50,8 @@ dependencies {
     localRuntime "maven.modrinth:replaymod:${project.replaymod_version}"
     gametestCompileOnly "maven.modrinth:replaymod:${project.replaymod_version}"
 
-    // Carpet: only in dev runs, for staging scenes with fake players (see ../stage). Replay MCP
-    // itself never uses it and works without it.
+    // Carpet: only in dev runs, for staging scenes with fake players (Carpet Actors, see below).
+    // Replay MCP itself never uses it and works without it.
     localRuntime "maven.modrinth:carpet:${project.carpet_version}"
 
     testImplementation platform("org.junit:junit-bom:${project.junit_version}")
@@ -157,8 +157,10 @@ tasks.register('integrationTest') {
 
 // --- Staged scene (Carpet fake players) ------------------------------------------------------
 // `./gradlew runStagedSceneGameTest` records build/fixtures/staged.mcpr: a client game test that
-// installs ../stage (Scarpet helpers + demo scene datapack) into a fresh world, stages a two-actor
-// scene with Carpet's fake players and saves screenshots and control metrics in build/staged/.
+// installs Carpet Actors (https://github.com/almostfelix/carpet-actors: Scarpet app + demo scene
+// datapack) into a fresh world, stages a two-actor scene with Carpet's fake players and saves
+// screenshots and control metrics in build/staged/.
+// It expects a checkout next to this repo, or wherever -PcarpetActorsDir=<folder> says.
 // Not part of integrationTest: it needs Carpet and Mojang's profile servers for the skins.
 
 def stagedFixtureFile = layout.buildDirectory.file('fixtures/staged.mcpr')
@@ -180,18 +182,21 @@ tasks.named('runStagedSceneGameTest') {
     group = 'verification'
     description = 'Stages a two-actor Carpet scene, records it with Replay Mod and saves build/fixtures/staged.mcpr.'
     def fixture = stagedFixtureFile.get().asFile
-    def stageDir = rootProject.file('../stage')
+    def actorsDir = file(findProperty('carpetActorsDir') ?: '../../carpet-actors')
     def runDir = file(stagedRunDir)
     systemProperty 'fabric.client.gametest', ''
     systemProperty 'fabric.client.gametest.testModResourcesPath', file('src/gametest/resources').absolutePath
     systemProperty 'replaymcp.gametest', 'staged'
-    systemProperty 'replaymcp.stage.dir', stageDir.absolutePath
+    systemProperty 'replaymcp.actors.dir', actorsDir.absolutePath
     systemProperty 'replaymcp.staged.fixture', fixture.absolutePath
     systemProperty 'replaymcp.staged.output', layout.buildDirectory.dir('staged').get().asFile.absolutePath
     environment 'REPLAY_MCP_BRIDGE_FILE', file("${stagedRunDir}/bridge.json").absolutePath
-    inputs.dir(stageDir)
+    inputs.files(new File(actorsDir, 'scarpet'), new File(actorsDir, 'datapack'))
     outputs.file(fixture)
     doFirst {
+        if (!new File(actorsDir, 'scarpet/stage.sc').exists()) {
+            throw new GradleException("No Carpet Actors in ${actorsDir}: clone https://github.com/almostfelix/carpet-actors there or pass -PcarpetActorsDir=<folder>")
+        }
         // A fresh game directory per take, like runClientGameTest.
         runDir.deleteDir()
         runDir.mkdirs()

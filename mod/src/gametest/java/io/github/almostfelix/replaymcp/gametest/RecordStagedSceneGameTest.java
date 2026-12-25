@@ -36,17 +36,17 @@ import java.util.stream.Stream;
 
 /**
  * Stages a two-actor scene with Carpet fake players and records it with Replay Mod: installs
- * the stage app ({@code stage/scarpet}) and the demo scene datapack ({@code stage/datapack}) into a fresh
- * singleplayer world, runs {@code /function scene:start}, places markers at the beats, takes
- * screenshots of the live take, measures how well the actors hit their marks, and saves the replay
- * to {@code replaymcp.staged.fixture}.
+ * <a href="https://github.com/almostfelix/carpet-actors">Carpet Actors</a> (its {@code scarpet} app and
+ * its demo scene, {@code datapack}) into a fresh singleplayer world, runs
+ * {@code /function scene:start}, places markers at the beats, takes screenshots of the live take,
+ * measures how well the actors hit their marks, and saves the replay to {@code replaymcp.staged.fixture}.
  *
  * <p>Runs only in {@code ./gradlew runStagedSceneGameTest} ({@code replaymcp.gametest=staged}),
- * which has Carpet on the classpath. See {@code stage/README.md}.
+ * which has Carpet on the classpath and passes the folder of Carpet Actors.
  */
 public class RecordStagedSceneGameTest implements FabricClientGameTest {
     private static final int TICKS_PER_SECOND = 20;
-    /** Scene ticks, matching stage/datapack/data/scene/function/start.mcfunction. */
+    /** Scene ticks, matching carpet-actors/datapack/data/scene/function/start.mcfunction. */
     private static final int WALK_TICK = 40;
     private static final int TALK_TICK = 185;
     private static final int END_TICK = 420;
@@ -61,7 +61,7 @@ public class RecordStagedSceneGameTest implements FabricClientGameTest {
             return;
         }
         check(FabricLoader.getInstance().isModLoaded("carpet"), "Carpet is loaded");
-        Path stageDir = Path.of(System.getProperty("replaymcp.stage.dir", "../stage")).toAbsolutePath().normalize();
+        Path actorsDir = Path.of(System.getProperty("replaymcp.actors.dir", "../../carpet-actors")).toAbsolutePath().normalize();
         Path output = Path.of(System.getProperty("replaymcp.staged.output", "build/staged")).toAbsolutePath();
         Path fixture = Path.of(System.getProperty("replaymcp.staged.fixture", "build/fixtures/staged.mcpr")).toAbsolutePath();
         deleteRecursively(output);
@@ -82,8 +82,8 @@ public class RecordStagedSceneGameTest implements FabricClientGameTest {
             singleplayer.getClientLevel().waitForChunksRender();
             TestServerContext server = singleplayer.getServer();
             Path world = server.computeOnServer(s -> s.getWorldPath(LevelResource.ROOT)).toAbsolutePath().normalize();
-            copyTree(stageDir.resolve("scarpet"), world.resolve("scripts"));
-            copyTree(stageDir.resolve("datapack"), world.resolve("datapacks/stage_demo"));
+            copyTree(actorsDir.resolve("scarpet"), world.resolve("scripts"));
+            copyTree(actorsDir.resolve("datapack"), world.resolve("datapacks/stage_demo"));
             server.runCommand("script load stage");
             server.runCommand("reload");
             for (int i = 0; !server.computeOnServer(s -> s.getFunctions().get(Identifier.parse("scene:start")).isPresent()); i++) {

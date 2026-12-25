@@ -1,10 +1,12 @@
 /**
  * End-to-end test on the staged two-actor replay (Carpet fake players "Steve" and "Alex", recorded
- * by the mod's runStagedSceneGameTest; see stage/README.md). Checks that replay-mcp can find and
- * film the actors: find_locations lists both, a follow shot of Alex (by name: with several players
- * "me" is ambiguous), an orbit of the base, and a 640x360 render of the follow shot.
+ * by the mod's runStagedSceneGameTest; the scene is from github.com/almostfelix/carpet-actors).
+ * Checks that replay-mcp can find and film the actors: find_locations lists both, a follow shot of
+ * Alex (by name: with several players "me" is ambiguous), an orbit of the base, and a 640x360
+ * render of the follow shot.
  *
  *   cd mod && ./gradlew runStagedSceneGameTest   # once, records build/fixtures/staged.mcpr
+ *                                                # (needs carpet-actors checked out next to this repo)
  *   cd mod && ./gradlew runE2eClient             # leave running (copies staged.mcpr too)
  *   cd server && npm run test:e2e:staged
  *

@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config';
 
-/** End-to-end test on the staged Carpet scene (see stage/README.md). */
+/** End-to-end test on the staged Carpet scene (github.com/almostfelix/carpet-actors). */
 export default defineConfig({
   test: {
     include: ['test/e2e/staged/**/*.e2e.ts'],
