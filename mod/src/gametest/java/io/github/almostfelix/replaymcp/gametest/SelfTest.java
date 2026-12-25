@@ -139,7 +139,12 @@ public final class SelfTest implements ClientModInitializer {
             bridge.result("camera.set", wrap("pose", pose));
             JsonObject got = obj(bridge.result("camera.get", null));
             check(Math.abs(got.get("x").getAsDouble() - (px - 8)) < 0.01, "camera moved");
+            check(Math.abs(got.get("y").getAsDouble() - (py + 6)) < 0.01, "camera.get returns the height that was set");
             return got.toString();
+        });
+        step("camera height is the lens", () -> {
+            checkLens(py + 6);
+            return "picture taken from y=" + (py + 6);
         });
         step("screenshot png", () -> screenshot("01-camera", "png", null));
         step("camera.spectate", () -> {
@@ -168,6 +173,12 @@ public final class SelfTest implements ClientModInitializer {
         });
         step("timeline.sample", () -> obj(bridge.result("timeline.sample", params("videoMs", 1000))).toString());
         step("screenshot at videoMs", () -> screenshot("02-orbit-mid", "jpeg", wrap("at", params("videoMs", 1000))));
+        step("timeline height is the lens", () -> {
+            double y = obj(bridge.result("timeline.sample", params("videoMs", 1000))).getAsJsonObject("pose").get("y").getAsDouble();
+            check(Math.abs(y - (py + 5)) < 0.05, "sample at orbit height: " + y);
+            checkLens(py + 5);
+            return "picture taken from y=" + y;
+        });
         step("screenshot at replayMs+pose", () -> {
             JsonObject at = params("replayMs", middle);
             at.add("pose", pose(px, py + 20, pz, 0, 90));
@@ -177,6 +188,7 @@ public final class SelfTest implements ClientModInitializer {
             bridge.result("preview.play", null);
             check("PREVIEWING".equals(state()), "state PREVIEWING");
             check("BUSY".equals(bridge.errorKind("time.seek", params("replayMs", 0))), "seek is BUSY while previewing");
+            checkLens(py + 5);
             long deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos();
             while (!"IDLE".equals(state())) {
                 check(System.nanoTime() < deadline, "preview ends");
@@ -289,6 +301,14 @@ public final class SelfTest implements ClientModInitializer {
     }
 
     // --- helpers -------------------------------------------------------------------------
+
+    /** Compares with where the game renders from, once a frame has been drawn there. */
+    private static void checkLens(double y) throws Exception {
+        Thread.sleep(300);
+        Minecraft mc = Minecraft.getInstance();
+        double lens = mc.submit(() -> mc.gameRenderer.getMainCamera().position().y).get();
+        check(Math.abs(lens - y) < 0.05, "picture taken from y=" + lens + ", expected " + y);
+    }
 
     private void step(String name, Step step) {
         try {
