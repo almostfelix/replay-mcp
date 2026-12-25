@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Faces: players can smile, laugh, look sad, angry, surprised or sleepy, wink, blink, look at the camera or at
+  each other, and talk, at any time of the replay (`set_expressions`, `list_expressions`,
+  `clear_expressions`). The mod repaints the skin; no resource pack or other mod is needed.
 - Players can wear another skin in a replay: put PNGs into `replay_skins/` or name a Minecraft account
   (`list_skins`, `set_skin`). It works on existing recordings, leaves them unchanged and is remembered per
   replay.
