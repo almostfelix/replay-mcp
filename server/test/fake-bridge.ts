@@ -18,6 +18,7 @@ import type {
   BridgeState,
   Entity,
   ErrorKind,
+  Face,
   Marker,
   Pose,
   RenderStatus,
@@ -150,6 +151,12 @@ export class FakeBridge {
     { name: 'holiday', problem: 'a skin is 64x64 pixels, this picture is 640x480' },
   ];
   worn: WornSkin[] = [];
+  faces: Face[] = [];
+  /** Whether the players' skins have a face the mod recognises. */
+  faceFound = new Map([
+    ['Steve', true],
+    ['Alex', true],
+  ]);
   existingOutputs = new Set<string>();
   renders = new Map<string, RenderJob>();
   ffmpeg: boolean;
@@ -493,6 +500,17 @@ export class FakeBridge {
         this.requireIdle();
         this.undress(p.player as string | undefined);
         return this.skins();
+      case 'faces.list':
+        this.requireReplay();
+        return { faces: this.faces };
+      case 'faces.set': {
+        this.requireIdle();
+        const { player, idle, cues } = p as unknown as Face;
+        this.faces = this.faces.filter((f) => f.player !== player);
+        if (idle || cues.length > 0)
+          this.faces.push({ player, idle, cues, found: this.faceFound.get(player) ?? null });
+        return { faces: this.faces };
+      }
       case 'timeline.get':
         this.requireReplay();
         return this.timeline;

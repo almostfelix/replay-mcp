@@ -151,6 +151,46 @@ export interface Skins {
   players: string[];
 }
 
+export const EXPRESSIONS = [
+  'neutral',
+  'smile',
+  'laugh',
+  'sad',
+  'angry',
+  'surprised',
+  'sleepy',
+  'blink',
+  'wink-left',
+  'wink-right',
+  'closed',
+  'look',
+  'talk',
+] as const;
+export type Expression = (typeof EXPRESSIONS)[number];
+
+/** One thing a face does; `toMs` null keeps it up. */
+export interface FaceCue {
+  fromMs: number;
+  toMs: number | null;
+  expression: Expression;
+  strength: number;
+  /** For `look`: 1 = to the player's own left, -1 = right. */
+  lookX?: number;
+  /** For `look`: 1 = down, -1 = up. */
+  lookY?: number;
+  /** For `look`: "camera" or a player name. */
+  lookAt?: string;
+}
+
+export interface Face {
+  player: string;
+  /** Blinks and glances around by itself. */
+  idle: boolean;
+  cues: FaceCue[];
+  /** Whether the skin has a face that can be animated; null while the player isn't there. */
+  found: boolean | null;
+}
+
 export type Interpolator = 'catmull-rom' | 'cubic' | 'linear';
 
 export interface PositionKeyframe {
@@ -254,6 +294,11 @@ export interface BridgeMethods {
     result: Skins;
   };
   'skins.reset': { params: { player?: string }; result: Skins };
+  'faces.list': { params: NoParams; result: { faces: Face[] } };
+  'faces.set': {
+    params: { player: string; idle?: boolean; cues: FaceCue[] };
+    result: { faces: Face[] };
+  };
   'timeline.get': { params: NoParams; result: Timeline };
   'timeline.set': { params: { timeline: Timeline }; result: { ok: true; durationVideoMs: number } };
   'timeline.clear': { params: NoParams; result: { ok: true } };
