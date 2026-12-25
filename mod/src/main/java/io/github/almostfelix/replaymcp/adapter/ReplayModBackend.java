@@ -414,7 +414,7 @@ public final class ReplayModBackend implements ReplayBackend {
             ReplayHandler handler = handler();
             CameraEntity camera = cameraEntity(handler);
             handler.spectateCamera();
-            camera.setCameraPosition(pose.x(), pose.y(), pose.z());
+            camera.setCameraPosition(pose.x(), CameraHeight.toEntity(pose.y()), pose.z());
             camera.setCameraRotation((float) pose.yaw(), (float) pose.pitch(), (float) pose.roll());
             return pose(camera);
         });
@@ -440,7 +440,8 @@ public final class ReplayModBackend implements ReplayBackend {
     }
 
     private static Pose pose(CameraEntity camera) {
-        return new Pose(camera.getX(), camera.getY(), camera.getZ(), camera.getYRot(), camera.getXRot(), camera.roll);
+        return new Pose(camera.getX(), CameraHeight.toLens(camera.getY()), camera.getZ(),
+                camera.getYRot(), camera.getXRot(), camera.roll);
     }
 
     // --- world -------------------------------------------------------------------------

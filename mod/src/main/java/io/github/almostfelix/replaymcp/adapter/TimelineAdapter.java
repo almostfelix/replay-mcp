@@ -108,7 +108,8 @@ final class TimelineAdapter {
         if (spectated.isPresent() && tracker != null) {
             Location l = tracker.getEntityPositionAtTimestamp(spectated.get(), replayMs);
             if (l != null) {
-                return new TimelineSample(new Pose(l.getX(), l.getY(), l.getZ(), l.getYaw(), l.getPitch(), 0), replayMs);
+                return new TimelineSample(new Pose(l.getX(), l.getY() + CameraHeight.eyesOf(spectated.get()), l.getZ(),
+                        l.getYaw(), l.getPitch(), 0), replayMs);
             }
         }
         throw new RpcException(ErrorKind.REPLAY_MOD_ERROR, "The camera path has no value at " + videoMs + " ms");
@@ -190,7 +191,7 @@ final class TimelineAdapter {
         }
         for (TimelineSpec.PositionKeyframe k : spec.positionKeyframes()) {
             Pose p = k.pose();
-            timeline.addPositionKeyframe(k.videoMs(), p.x(), p.y(), p.z(),
+            timeline.addPositionKeyframe(k.videoMs(), p.x(), CameraHeight.toEntity(p.y()), p.z(),
                     (float) p.yaw(), (float) p.pitch(), (float) p.roll(), k.spectate() == null ? -1 : k.spectate());
         }
         List<Keyframe> keyframes = new ArrayList<>(timeline.getPositionPath().getKeyframes());
@@ -255,6 +256,6 @@ final class TimelineAdapter {
     }
 
     private static Pose pose(Triple<Double, Double, Double> p, Triple<Float, Float, Float> r) {
-        return new Pose(p.getLeft(), p.getMiddle(), p.getRight(), r.getLeft(), r.getMiddle(), r.getRight());
+        return new Pose(p.getLeft(), CameraHeight.toLens(p.getMiddle()), p.getRight(), r.getLeft(), r.getMiddle(), r.getRight());
     }
 }

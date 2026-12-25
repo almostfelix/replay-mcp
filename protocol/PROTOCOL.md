@@ -29,7 +29,8 @@ the **client**). Both sides implement exactly this. Change this document first, 
   in the output video / camera path timeline.
 - Positions are doubles in world coordinates. Angles are degrees: `yaw` uses the Minecraft convention
   (0 = +Z/south, 90 = −X/west), `pitch` is positive looking down, `roll` 0 is level.
-- `Pose = {x, y, z, yaw, pitch, roll}`.
+- `Pose = {x, y, z, yaw, pitch, roll}`. For the camera, `y` is where the picture is taken from (the eyes).
+  Replay Mod itself stores the feet of its camera entity, 1.62 blocks lower; the bridge converts.
 - Replays are referenced by **name**, meaning the file name without `.mcpr` inside the recordings
   folder. The bridge never accepts paths; names containing `/`, `\` or `..` are rejected.
 - Output files go into the Replay Mod render folder (`<gameDir>/replay_videos/`). `outputName`
@@ -104,6 +105,7 @@ camera), then cut to `limit` (1..1000). `radius` may be any positive number (e.g
 loaded"); it defaults to 128 when omitted.
 
 ### `world.markers` → `{markers:[{name?, replayMs, pose?:Pose}]}`
+Here `pose` is where the recording player stood (feet, like `world.entities`) and looked.
 
 ### `world.track {entityId, fromMs, toMs, stepMs(>=250)}` → `{points:[{replayMs, x,y,z, yaw,pitch}]}`
 Uses Replay Mod's EntityPositionTracker. The first call per replay may take tens of seconds
