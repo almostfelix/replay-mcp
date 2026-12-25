@@ -115,7 +115,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), the [design plan](docs/PLAN.md) and the
 
 ## Status
 
-Early (0.1). Targets Minecraft 26.1.x and Replay Mod 2.6.28 only. Replay Mod has no public API, so
+Early (0.2). Targets Minecraft 26.1.x and Replay Mod 2.6.28 only. Replay Mod has no public API, so
 Replay MCP depends on its internals, and new Replay Mod releases may need an update here.
 
 ## License
