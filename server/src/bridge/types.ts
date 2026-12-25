@@ -125,6 +125,32 @@ export interface Surface {
   heights: (number | null)[][];
 }
 
+export type SkinModel = 'auto' | 'slim' | 'wide';
+
+/** A PNG in the skins folder; `problem` says why it can't be used. */
+export interface SkinFile {
+  name: string;
+  size?: number;
+  model?: 'slim' | 'wide';
+  problem?: string;
+}
+
+/** What a player wears instead of the recorded skin: a file (`skin`) or an account's skin. */
+export interface WornSkin {
+  player: string;
+  skin?: string;
+  account?: string;
+  model: SkinModel;
+}
+
+export interface Skins {
+  folder: string;
+  skins: SkinFile[];
+  worn: WornSkin[];
+  /** Names of the players present at the current replay time. */
+  players: string[];
+}
+
 export type Interpolator = 'catmull-rom' | 'cubic' | 'linear';
 
 export interface PositionKeyframe {
@@ -222,6 +248,12 @@ export interface BridgeMethods {
     result: Surface;
   };
   'world.solid': { params: { points: [number, number, number][] }; result: { solid: boolean[] } };
+  'skins.list': { params: NoParams; result: Skins };
+  'skins.set': {
+    params: { player: string; skin?: string; account?: string; model?: SkinModel };
+    result: Skins;
+  };
+  'skins.reset': { params: { player?: string }; result: Skins };
   'timeline.get': { params: NoParams; result: Timeline };
   'timeline.set': { params: { timeline: Timeline }; result: { ok: true; durationVideoMs: number } };
   'timeline.clear': { params: NoParams; result: { ok: true } };

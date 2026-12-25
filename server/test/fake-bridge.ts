@@ -22,10 +22,13 @@ import type {
   Pose,
   RenderStatus,
   ReplaySummary,
+  SkinFile,
+  Skins,
   Status,
   Timeline,
   TrackPoint,
   Vec3,
+  WornSkin,
 } from '../src/bridge/types.js';
 
 export class FakeRpcError extends Error {
@@ -142,6 +145,11 @@ export class FakeBridge {
   ];
   /** Blocks considered solid: y below this is solid ground. */
   groundY = 63;
+  skinFiles: SkinFile[] = [
+    { name: 'knight', size: 64, model: 'wide' },
+    { name: 'holiday', problem: 'a skin is 64x64 pixels, this picture is 640x480' },
+  ];
+  worn: WornSkin[] = [];
   existingOutputs = new Set<string>();
   renders = new Map<string, RenderJob>();
   ffmpeg: boolean;
@@ -467,6 +475,24 @@ export class FakeBridge {
         if (points.length > 512) throw new FakeRpcError('INVALID_ARGUMENT', 'at most 512 points');
         return { solid: points.map(([, y]) => Math.floor(y) <= this.groundY) };
       }
+      case 'skins.list':
+        this.requireReplay();
+        return this.skins();
+      case 'skins.set': {
+        this.requireIdle();
+        const { player, skin, account, model } = p as unknown as WornSkin;
+        if ((skin === undefined) === (account === undefined))
+          throw new FakeRpcError('INVALID_ARGUMENT', 'give either skin or account');
+        if (skin !== undefined && !this.skinFiles.some((s) => s.name === skin))
+          throw new FakeRpcError('NOT_FOUND', `No skin "${skin}" in the skins folder`);
+        this.undress(player);
+        this.worn.push({ player, ...(skin ? { skin } : { account: account ?? '' }), model });
+        return this.skins();
+      }
+      case 'skins.reset':
+        this.requireIdle();
+        this.undress(p.player as string | undefined);
+        return this.skins();
       case 'timeline.get':
         this.requireReplay();
         return this.timeline;
@@ -530,6 +556,22 @@ export class FakeBridge {
       default:
         throw new MethodNotFound();
     }
+  }
+
+  private skins(): Skins {
+    const players = this.entities({ radius: 1e6, types: ['minecraft:player'] });
+    return {
+      folder: '/game/replay_skins',
+      skins: this.skinFiles,
+      worn: this.worn,
+      players: players.flatMap((e) => e.name ?? []),
+    };
+  }
+
+  private undress(player: string | undefined): void {
+    this.worn = this.worn.filter(
+      (w) => player !== undefined && w.player.toLowerCase() !== player.toLowerCase(),
+    );
   }
 
   private pushUndo(): void {
