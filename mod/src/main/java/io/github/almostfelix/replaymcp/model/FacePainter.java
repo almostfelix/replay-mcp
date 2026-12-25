@@ -103,16 +103,19 @@ public final class FacePainter {
         }
     }
 
-    /** @param rest where the iris is when looking ahead: 0 or 1 pixels from the left of the eye */
+    /** @param rest where the iris is on the skin: 0 or 1 pixels from the left of the eye */
     private void eye(int[] pixels, FaceState s, double x, double lid, double rest) {
-        if (lid <= 0 && s.squint() <= 0 && s.wide() <= 0 && s.lookX() == 0 && s.lookY() == 0) {
+        boolean white = FaceLayout.isWhite(layout.white());
+        if (!white && lid <= 0 && s.squint() <= 0 && s.wide() <= 0 && s.lookX() == 0 && s.lookY() == 0) {
             return;
         }
         double height = layout.eyeHeight();
         double top = layout.eyeTop() - 0.55 * s.wide();
         double bottom = layout.eyeTop() + height + 0.12 * s.wide();
         fill(pixels, x, top, x + 2, bottom, layout.white(), 1);
-        double iris = s.lookX() > 0 ? rest + (1 - rest) * s.lookX() : rest * (1 + s.lookX());
+        // Skins draw both irises next to the nose, which looks cross-eyed once they move. In the middle of
+        // the eyes, and always moving by the same amount, they look the same way.
+        double iris = (white ? 0.5 : rest) + 0.5 * s.lookX();
         double irisTop = layout.eyeTop() - 0.2 * s.wide() + 0.38 * s.lookY();
         double irisLeft = layout.block() ? x : x + iris;
         double irisRight = layout.block() ? x + 2 : irisLeft + 1;

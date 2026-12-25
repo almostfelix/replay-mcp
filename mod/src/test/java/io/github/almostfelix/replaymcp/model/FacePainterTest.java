@@ -101,13 +101,15 @@ class FacePainterTest {
     }
 
     @Test
-    void theNeutralFaceIsTheOneOnTheSkin() throws IOException {
+    void theNeutralFaceIsTheOneOnTheSkinButForTheEyes() throws IOException {
         SkinImage skin = image(eyes(4));
         FacePainter painter = new FacePainter(skin, FaceLayout.find(skin));
         int[] face = painter.paint(FaceState.NEUTRAL);
         for (int y = 0; y < 8; y++) {
             for (int x = 0; x < 8; x++) {
-                assertEquals(skin.pixel(8 + x, 8 + y), pixel(painter, face, x + 0.5, y + 0.5));
+                if (y != 4 || x == 0 || x == 3 || x == 4 || x == 7) {
+                    assertEquals(skin.pixel(8 + x, 8 + y), pixel(painter, face, x + 0.5, y + 0.5));
+                }
             }
         }
         // Nearly neutral looks nearly the same: nothing pops when an expression starts.
@@ -118,13 +120,40 @@ class FacePainterTest {
     }
 
     @Test
+    void theEyesNeverCross() throws IOException {
+        for (int[] pixels : new int[][]{eyes(4), skin(new int[]{1, 4, BLUE}, new int[]{2, 4, WHITE},
+                new int[]{5, 4, WHITE}, new int[]{6, 4, BLUE})}) {
+            SkinImage skin = image(pixels);
+            FacePainter painter = new FacePainter(skin, FaceLayout.find(skin));
+            for (double look = -1; look <= 1; look += 0.125) {
+                int[] face = painter.paint(state(0, 0, look));
+                for (double x = 1.03; x < 3; x += 0.0625) {
+                    assertEquals(pixel(painter, face, x, 4.5), pixel(painter, face, x + 4, 4.5), "looking " + look);
+                }
+            }
+        }
+    }
+
+    @Test
+    void dotsForEyesMoveTogether() throws IOException {
+        SkinImage skin = image(skin(new int[]{2, 4, 0xff000000}, new int[]{5, 4, 0xff000000}));
+        FacePainter painter = new FacePainter(skin, FaceLayout.find(skin));
+        int[] face = painter.paint(state(0, 0, 1));
+        for (double x : new double[]{2.75, 3.25, 5.75, 6.25}) {
+            assertEquals(0xff000000, pixel(painter, face, x, 4.5));
+        }
+        assertEquals(SKIN, pixel(painter, face, 2.25, 4.5));
+        assertEquals(SKIN, pixel(painter, face, 5.25, 4.5));
+    }
+
+    @Test
     void movesTheRightEye() throws IOException {
         SkinImage skin = image(eyes(4));
         FacePainter painter = new FacePainter(skin, FaceLayout.find(skin));
         // The player's right eye is on the left of the picture.
         int[] wink = painter.paint(state(0, 1, 0));
         assertEquals(SKIN, pixel(painter, wink, 2.5, 4.3));
-        assertEquals(BLUE, pixel(painter, wink, 5.5, 4.3));
+        assertEquals(BLUE, pixel(painter, wink, 6, 4.3));
         int[] left = painter.paint(state(0, 0, 1));
         assertEquals(BLUE, pixel(painter, left, 6.5, 4.5));
         assertEquals(WHITE, pixel(painter, left, 5.5, 4.5));
@@ -156,7 +185,7 @@ class FacePainterTest {
         SkinImage skin = SkinImage.fromPixels(192, 192, big);
         FacePainter painter = new FacePainter(skin, FaceLayout.find(skin));
         assertEquals(0, painter.scale() % 3);
-        assertEquals(BLUE, pixel(painter, painter.paint(FaceState.NEUTRAL), 2.5, 4.5));
+        assertEquals(BLUE, pixel(painter, painter.paint(FaceState.NEUTRAL), 2, 4.5));
         assertArrayEquals(painter.paint(state(1, 1, 0)), painter.paint(state(1, 1, 0)));
     }
 }
