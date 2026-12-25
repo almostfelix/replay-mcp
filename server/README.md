@@ -77,25 +77,27 @@ and positive pitch looks down.
 
 ## Tools
 
-| Group     | Tool                                  | What it does                                                                                                          |
-| --------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Inspect   | `list_replays`                        | Recordings with duration, date, server and players                                                                    |
-|           | `open_replay` / `close_replay`        | Open a replay by name, or close it                                                                                    |
-|           | `get_status`                          | State, replay time, camera, timeline size and render progress                                                         |
-|           | `find_locations`                      | Markers, named entities, the places the recording player spent most time (the "my base" heuristic), spawn, players    |
-|           | `get_player_path`                     | A player's or entity's positions over a time range                                                                    |
-| Shoot     | `plan_shot`                           | Builds an orbit, dolly, flyover, crane, follow, static or reveal shot without applying it. Returns stats and warnings |
-|           | `apply_shot`                          | Writes a plan into the timeline (`replace` or `append`)                                                               |
-|           | `preview_shot`                        | Contact sheet of screenshots along a plan or the applied timeline, which Claude uses to check its own work            |
-|           | `play_preview` / `stop_preview`       | Plays the path in the game window for you                                                                             |
-| Skins     | `list_skins`, `set_skin`              | Dress players in a PNG from `replay_skins/` or in a Minecraft account's skin, or give the recorded one back           |
-| Low level | `seek`, `set_speed`                   | Replay time and playback speed                                                                                        |
-|           | `set_camera`, `look_at`, `screenshot` | Free camera control and inline images (no HUD)                                                                        |
-|           | `get_timeline`, `set_timeline`        | Read the raw keyframes, or replace them (yaw unwrapped automatically)                                                 |
-|           | `clear_timeline`, `undo_timeline`     | Clear the timeline, or step back through up to 20 changes                                                             |
-| Output    | `render`                              | Renders to `replay_videos/` with progress notifications and returns the output path                                   |
-|           | `render_status`, `cancel_render`      | Check on a render job, or cancel it                                                                                   |
-|           | `check_environment`                   | Bridge connection, versions, ffmpeg, window and folders                                                               |
+| Group     | Tool                                    | What it does                                                                                                          |
+| --------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Inspect   | `list_replays`                          | Recordings with duration, date, server and players                                                                    |
+|           | `open_replay` / `close_replay`          | Open a replay by name, or close it                                                                                    |
+|           | `get_status`                            | State, replay time, camera, timeline size and render progress                                                         |
+|           | `find_locations`                        | Markers, named entities, the places the recording player spent most time (the "my base" heuristic), spawn, players    |
+|           | `get_player_path`                       | A player's or entity's positions over a time range                                                                    |
+| Shoot     | `plan_shot`                             | Builds an orbit, dolly, flyover, crane, follow, static or reveal shot without applying it. Returns stats and warnings |
+|           | `apply_shot`                            | Writes a plan into the timeline (`replace` or `append`)                                                               |
+|           | `preview_shot`                          | Contact sheet of screenshots along a plan or the applied timeline, which Claude uses to check its own work            |
+|           | `play_preview` / `stop_preview`         | Plays the path in the game window for you                                                                             |
+| Skins     | `list_skins`, `set_skin`                | Dress players in a PNG from `replay_skins/` or in a Minecraft account's skin, or give the recorded one back           |
+| Faces     | `set_expressions`                       | Smile, laugh, wink, look, talk and more at given replay times                                                         |
+|           | `list_expressions`, `clear_expressions` | Show what faces do, or remove it                                                                                      |
+| Low level | `seek`, `set_speed`                     | Replay time and playback speed                                                                                        |
+|           | `set_camera`, `look_at`, `screenshot`   | Free camera control and inline images (no HUD)                                                                        |
+|           | `get_timeline`, `set_timeline`          | Read the raw keyframes, or replace them (yaw unwrapped automatically)                                                 |
+|           | `clear_timeline`, `undo_timeline`       | Clear the timeline, or step back through up to 20 changes                                                             |
+| Output    | `render`                                | Renders to `replay_videos/` with progress notifications and returns the output path                                   |
+|           | `render_status`, `cancel_render`        | Check on a render job, or cancel it                                                                                   |
+|           | `check_environment`                     | Bridge connection, versions, ffmpeg, window and folders                                                               |
 
 **Resources:** `replay://replays`, `replay://current/status`, `replay://current/timeline`,
 `replay://current/markers` (JSON).

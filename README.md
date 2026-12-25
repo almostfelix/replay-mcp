@@ -67,6 +67,7 @@ The mod exposes precise primitives (seek, camera, timeline, screenshot, render).
 - "Fly over the village at 40 blocks high, starting at 1:00 for 12 seconds."
 - "Show me a preview." / "Lower the camera by 5 blocks and try again."
 - "Give Alex the skin `knight`." / "Make Steve look like the account jeb_."
+- "Steve winks at 0:14, then looks at Alex and laughs."
 - "Render it as `base-orbit` in 1080p at 60 fps."
 
 Shot types: **orbit, dolly, flyover, crane, follow, static, reveal**. You can always drop down to
@@ -78,6 +79,13 @@ raw keyframes, free camera and screenshots too. The full tool reference is in
 Players can wear another skin than the one they were recorded in. Put skin PNGs into `replay_skins/` in
 your game folder, or name a Minecraft account, and tell Claude who should wear what. It works on
 recordings you already have, never changes them, and is remembered for each replay.
+
+## Faces
+
+Players can act with their faces: smile, laugh, sad, angry, surprised, sleepy, wink, blink, look at the camera
+or at another player, and talk. Tell Claude who does what and when; between that they blink by themselves. It
+works on existing recordings and on most skins with an ordinary face, without any resource pack. Go
+close: a face is only half a block wide.
 
 ## Staging scenes
 
