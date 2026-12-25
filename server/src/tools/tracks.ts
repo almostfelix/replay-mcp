@@ -135,6 +135,32 @@ export async function resolveEntity(
   );
 }
 
+/**
+ * Resolve "me" / a player name to the name the game knows the player by. A name that nobody has
+ * right now is kept as it is: the player may only show up later in the replay.
+ */
+export async function resolvePlayerName(
+  ctx: AppContext,
+  status: OpenStatus,
+  who: string,
+): Promise<string> {
+  const name = who.trim();
+  const isSelf = SELF_ALIASES.has(name.toLowerCase());
+  const players = await playersNow(ctx);
+  if (!isSelf) return players.find((e) => sameName(e.name, name))?.name ?? name;
+  const { entityId } = await resolveRecordingPlayer(ctx, status);
+  const self = players.find((e) => e.id === entityId)?.name;
+  if (self) return self;
+  throw new ReplayMcpError(
+    'The recording player is not there at the current replay time, so their name is unknown.',
+    'Pass the player name instead of "me", or seek to a time when they are there.',
+  );
+}
+
+export function sameName(a: string | undefined, b: string): boolean {
+  return a?.toLowerCase() === b.toLowerCase();
+}
+
 /** Pick a step that keeps the track under the bridge's point limit. */
 export function autoStep(spanMs: number, target = 1000): number {
   return Math.max(MIN_STEP_MS, Math.ceil(spanMs / Math.min(target, MAX_POINTS)));

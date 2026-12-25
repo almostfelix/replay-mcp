@@ -7,6 +7,7 @@ import { registerInspectTools } from './tools/inspect.js';
 import { registerLowLevelTools } from './tools/lowlevel.js';
 import { registerOutputTools } from './tools/output.js';
 import { registerShootTools } from './tools/shoot.js';
+import { registerSkinTools } from './tools/skins.js';
 import { NAME, VERSION } from './version.js';
 
 export const INSTRUCTIONS = `Controls Minecraft Replay Mod: open recordings, find places, plan camera shots, preview them and render videos.
@@ -25,6 +26,7 @@ export function createServer(ctx: AppContext): McpServer {
   registerInspectTools(server, ctx);
   registerShootTools(server, ctx);
   registerLowLevelTools(server, ctx);
+  registerSkinTools(server, ctx);
   registerOutputTools(server, ctx);
   registerResources(server, ctx);
   registerPrompts(server);

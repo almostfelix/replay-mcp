@@ -39,6 +39,7 @@ describe('discovery surface', () => {
         'get_status',
         'get_timeline',
         'list_replays',
+        'list_skins',
         'look_at',
         'open_replay',
         'plan_shot',
@@ -48,6 +49,7 @@ describe('discovery surface', () => {
         'render_status',
         'screenshot',
         'seek',
+        'set_skin',
         'set_camera',
         'set_speed',
         'set_timeline',
@@ -472,6 +474,46 @@ describe('output tools', () => {
     const text = await h.text('check_environment');
     expect(text).toMatch(/Bridge: connected/);
     expect(text).toMatch(/Minecraft 26\.1\.2 · Replay Mod 2\.6\.28 · Replay MCP mod 0\.1\.0-fake/);
+  });
+});
+
+describe('skins', () => {
+  it('lists the folder, the usable skins and what is wrong with the others', async () => {
+    h.bridge.open();
+    const text = await h.text('list_skins');
+    expect(text).toMatch(/replay_skins/);
+    expect(text).toMatch(/- knight \(64x64, wide arms\)/);
+    expect(text).toMatch(/- holiday: can't be used, .*640x480/);
+    expect(text).toMatch(/Everyone wears the recorded skin/);
+  });
+
+  it('dresses players by name and gives the recorded skin back', async () => {
+    h.bridge.open();
+    expect(await h.text('set_skin', { player: 'steve', skin: 'knight' })).toBe(
+      'Steve wears "knight".',
+    );
+    expect(await h.text('set_skin', { player: 'Alex', account: 'jeb_', model: 'slim' })).toBe(
+      'Alex wears the skin of account jeb_ (slim arms).',
+    );
+    expect(await h.text('list_skins')).toMatch(/Changed in this replay:\n- Steve .*\n- Alex /);
+    expect(await h.text('set_skin', { player: 'steve', reset: true })).toMatch(/recorded skin/);
+    expect(h.bridge.worn.map((w) => w.player)).toEqual(['Alex']);
+  });
+
+  it('knows "me" and warns about players who are not there', async () => {
+    h.bridge.open();
+    expect(await h.text('set_skin', { player: 'me', skin: 'knight' })).toMatch(/^Steve wears/);
+    expect(await h.text('set_skin', { player: 'Stev', skin: 'knight' })).toMatch(
+      /nobody called Stev .*Alex/s,
+    );
+  });
+
+  it('rejects unclear requests and unknown skins', async () => {
+    h.bridge.open();
+    expect(firstText(await h.call('set_skin', { player: 'Steve' }))).toMatch(/exactly one/);
+    const r = await h.call('set_skin', { player: 'Steve', skin: 'nope' });
+    expect(r.isError).toBe(true);
+    expect(firstText(r)).toMatch(/No skin "nope"/);
   });
 });
 
