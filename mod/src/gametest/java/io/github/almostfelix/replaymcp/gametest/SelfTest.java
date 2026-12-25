@@ -4,6 +4,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.minecraft.client.Minecraft;
@@ -16,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 
@@ -196,6 +198,50 @@ public final class SelfTest implements ClientModInitializer {
             return "ok";
         });
 
+        step("faces.set", () -> {
+            Path folder = Path.of(obj(bridge.result("skins.list", null)).get("folder").getAsString());
+            writeFace(folder.resolve("selftest-face.png"));
+            JsonObject skin = params("player", name);
+            skin.addProperty("skin", "selftest-face");
+            bridge.result("skins.set", skin);
+            bridge.result("time.seek", params("replayMs", middle));
+            JsonObject info = face(name, "{'fromMs':0,'toMs':null,'expression':'look','lookX':-1}").getAsJsonArray("faces").get(0).getAsJsonObject();
+            check(info.get("found").getAsBoolean(), "face found: " + info);
+            double yaw = Math.toRadians(player[0].get("yaw").getAsDouble());
+            JsonObject at = params("replayMs", middle);
+            at.add("pose", pose(px - 1.5 * Math.sin(yaw), py + 1.62, pz + 1.5 * Math.cos(yaw), Math.toDegrees(yaw) + 180, 0));
+            return screenshot("06-face-look", "png", wrap("at", at)) + info;
+        });
+        step("faces change the picture", () -> {
+            byte[] look = shot();
+            face(name, "{'fromMs':0,'toMs':null,'expression':'closed'}");
+            byte[] closed = shot();
+            check(!Arrays.equals(look, closed), "closing the eyes shows");
+            face(name, "{'fromMs':" + (duration - 1) + ",'toMs':null,'expression':'closed'}");
+            byte[] later = shot();
+            check(!Arrays.equals(later, closed), "cues wait for their time");
+            screenshot("07-face-neutral", "png", null);
+            return "ok";
+        });
+        step("faces.set rejects nonsense", () -> {
+            JsonObject bad = params("player", name);
+            bad.add("cues", JsonParser.parseString("[{'fromMs':5,'toMs':4,'expression':'smile'}]"));
+            expectKind("INVALID_ARGUMENT", "faces.set", bad);
+            bad.add("cues", JsonParser.parseString("[{'fromMs':5,'expression':'dance'}]"));
+            return expectKind("INVALID_ARGUMENT", "faces.set", bad);
+        });
+        step("faces are remembered", () -> {
+            bridge.result("replay.close", null);
+            bridge.result("replay.open", params("name", REPLAY));
+            check(obj(bridge.result("faces.list", null)).getAsJsonArray("faces").size() == 1, "face back after reopening");
+            JsonObject off = params("player", name);
+            off.addProperty("idle", false);
+            off.add("cues", new JsonArray());
+            check(obj(bridge.result("faces.set", off)).getAsJsonArray("faces").isEmpty(), "face removed");
+            bridge.result("skins.reset", null);
+            return "ok";
+        });
+
         // The marker is placed after the structure is built, so the orbit starts there.
         int orbitStart = Math.min(markerMs[0], duration - 2000);
         JsonObject timeline = orbit(px + 6, py, pz, 12, 8, 2000, orbitStart, orbitStart + 2000);
@@ -350,6 +396,35 @@ public final class SelfTest implements ClientModInitializer {
         Minecraft mc = Minecraft.getInstance();
         return mc.submit(() -> mc.level != null && mc.level.players().stream()
                 .anyMatch(p -> "replaymcp".equals(p.getSkin().body().texturePath().getNamespace()))).get();
+    }
+
+    /** Gives a player one cue and no blinking. */
+    private JsonObject face(String player, String cue) throws Exception {
+        JsonObject request = params("player", player);
+        request.addProperty("idle", false);
+        request.add("cues", JsonParser.parseString("[" + cue + "]"));
+        return obj(bridge.result("faces.set", request));
+    }
+
+    private byte[] shot() throws Exception {
+        JsonObject request = params("width", 480);
+        request.addProperty("height", 270);
+        request.addProperty("format", "png");
+        return Base64.getDecoder().decode(obj(bridge.result("screenshot", request)).get("base64").getAsString());
+    }
+
+    private static void writeFace(Path file) throws IOException {
+        BufferedImage image = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 64; y++) {
+            for (int x = 0; x < 64; x++) {
+                boolean hat = x >= 32 && y < 16;
+                image.setRGB(x, y, hat ? 0 : 0xffd0a080);
+            }
+        }
+        for (int[] pixel : new int[][]{{9, 0xffffffff}, {10, 0xff203080}, {13, 0xff203080}, {14, 0xffffffff}}) {
+            image.setRGB(pixel[0], 12, pixel[1]);
+        }
+        ImageIO.write(image, "png", file.toFile());
     }
 
     private static void writeSkin(Path file, int argb) throws IOException {
