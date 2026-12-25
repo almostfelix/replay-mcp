@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -33,6 +34,20 @@ class LooksTest {
         assertTrue(looks.skins("one").isEmpty());
         assertEquals(account, looks.skins("two").get("Steve"));
         assertFalse(Files.readString(file).contains("\"one\""));
+    }
+
+    @Test
+    void remembersFacesNextToSkins() throws IOException {
+        Looks looks = new Looks(folder.resolve("looks.json"));
+        SkinChoice knight = new SkinChoice("knight", null, null);
+        FacePlan plan = new FacePlan(true, List.of(new FaceCue(10, null, Expression.SMILE, 0.5, 0, 0, null),
+                new FaceCue(20, 30, Expression.LOOK, 1, 1, -1, null), new FaceCue(40, 50, Expression.LOOK, 1, 0, 0, "Alex")));
+        looks.saveSkins("one", Map.of("Steve", knight));
+        looks.saveFaces("one", Map.of("Steve", plan));
+        assertEquals(plan, looks.faces("one").get("STEVE"));
+        looks.saveFaces("one", Map.of());
+        assertTrue(looks.faces("one").isEmpty());
+        assertEquals(knight, looks.skins("one").get("Steve"));
     }
 
     @Test
