@@ -141,9 +141,8 @@ public final class FacePainter {
         for (int px = (int) Math.floor(left * scale); px < right * scale; px++) {
             double from = Math.max(left, (double) px / scale);
             double to = Math.min(right, (px + 1.0) / scale);
-            // Steps instead of a smooth slope: it has to look like Minecraft.
-            double along = Math.floor(((from + to) / 2 - x) * 4) / 4 + 0.125 - 1;
-            double y = middle + slope * along;
+            // Column by column with blended ends: a straight bar, where steps would look like a saw up close.
+            double y = middle + slope * ((from + to) / 2 - x - 1);
             fill(pixels, from, y - 0.24, to, y + 0.24, layout.brow(), s.brow());
         }
     }
