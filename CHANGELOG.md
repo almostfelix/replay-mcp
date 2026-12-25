@@ -7,11 +7,16 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Players can wear another skin in a replay: put PNGs into `replay_skins/` or name a Minecraft account
+  (`list_skins`, `set_skin`). It works on existing recordings, leaves them unchanged and is remembered per
+  replay.
 - Staged-scene e2e test (`npm run test:e2e:staged`). It films a scene acted out by
   [Carpet Actors](https://github.com/almostfelix/carpet-actors), fake players that move like real people.
   They were developed here and now have their own repository.
 
 ### Fixed
+- The camera is where the tools say it is. Every shot was taken 1.62 blocks (a player's eye height) too
+  high. Shots planned with explicit heights now come out that much lower than before.
 - Screenshots and previews no longer show the pause menu when the Minecraft window is in the
   background.
 
