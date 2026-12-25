@@ -142,6 +142,35 @@ it may be someone who isn't there yet. Skins are 64×64, the old 64×32, or a mu
 ### `skins.reset {player?}` → Skins
 Gives the player, or everyone, the recorded skin back.
 
+### Faces
+
+The mod can animate the faces of players by repainting the face on their skin while the replay plays:
+eyes, lids, eyebrows and mouth. Like skins this never changes the recording and is remembered per replay.
+What a face looks like depends only on the replay time, so previews, screenshots and renders agree.
+
+### `faces.list` → Faces
+```json
+{"faces":[{"player":"Steve","idle":true,"found":true,"cues":[
+  {"fromMs":14000,"toMs":null,"expression":"smile","strength":1},
+  {"fromMs":15000,"toMs":15450,"expression":"wink-left","strength":1},
+  {"fromMs":16000,"toMs":18000,"expression":"look","strength":1,"lookAt":"Alex"}]}]}
+```
+`found` is false if the skin has no eyes the mod recognises (the face then stays as it is), and null
+while the player isn't there.
+
+### `faces.set {player, idle?:bool(=true), cues:[Cue]}` → Faces
+Replaces everything the player's face does; `idle:false` with no cues removes it. At most 1000 cues.
+- `idle`: blink and glance around naturally, apart from the cues.
+- Cue: `fromMs`, `toMs` (null = keep it up), `expression`, `strength` (0..1, default 1).
+- `expression`, by the part of the face it moves:
+  - mood: `neutral`, `smile`, `laugh`, `sad`, `angry`, `surprised`, `sleepy`
+  - lids: `blink`, `wink-left`, `wink-right`, `closed`
+  - eyes: `look`, with `lookX` (1 = all the way to the player's own left, -1 = right) and `lookY` (1 = down,
+    -1 = up), or with `lookAt`: `"camera"` or the name of a player to keep looking at
+  - mouth: `talk`
+- Cues for different parts combine. Of several for the same part the one that started last wins, and when
+  it is over the earlier one shows again.
+
 ### Timeline
 
 The canonical timeline JSON exchanged over the bridge (simpler than Replay Mod's internal format):
