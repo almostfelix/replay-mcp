@@ -83,6 +83,16 @@ class FacePlanTest {
     }
 
     @Test
+    void doesNotBlinkDuringAWink() {
+        for (int from = 0; from < 20_000; from += 50) {
+            FacePlan plan = new FacePlan(true, List.of(cue(from, from + 450, Expression.WINK_LEFT)));
+            for (int ms = from; ms < from + 450; ms += 15) {
+                assertEquals(0, plan.at(ms, 1, t -> null).lidRight(), "wink at " + from + ", " + ms);
+            }
+        }
+    }
+
+    @Test
     void movesWithoutJumps() {
         for (Expression expression : Expression.values()) {
             FacePlan plan = new FacePlan(true, List.of(new FaceCue(500, 1500, expression, 1, 1, 1, null)));

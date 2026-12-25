@@ -30,6 +30,8 @@ public record FacePlan(boolean idle, List<FaceCue> cues) {
     /** One natural blink every so often: the time is cut into slots with one blink somewhere in each. */
     private static final int BLINK_SLOT = 3600;
     private static final int BLINK_LENGTH = 230;
+    /** No natural blinks this long before and after a wink. */
+    private static final int LID_REST = 300;
     private static final int GLANCE_SLOT = 6500;
     private static final int SYLLABLE = 165;
 
@@ -152,12 +154,22 @@ public record FacePlan(boolean idle, List<FaceCue> cues) {
         return cue.toMs() == null ? w : Math.min(w, smooth((cue.toMs() - ms) / (out * squeeze)));
     }
 
-    private static double blink(double ms, int seed) {
+    private double blink(double ms, int seed) {
         long slot = (long) Math.floor(ms / BLINK_SLOT);
         double start = slot * BLINK_SLOT + random(seed, slot, 1) * (BLINK_SLOT - 2.5 * BLINK_LENGTH);
-        double result = lid(ms - start);
         // Now and then people blink twice.
-        return random(seed, slot, 2) < 0.18 ? Math.max(result, lid(ms - start - 1.3 * BLINK_LENGTH)) : result;
+        double second = start + 1.3 * BLINK_LENGTH;
+        boolean twice = random(seed, slot, 2) < 0.18;
+        if (busy(start, (twice ? second : start) + BLINK_LENGTH)) {
+            return 0;
+        }
+        return twice ? Math.max(lid(ms - start), lid(ms - second)) : lid(ms - start);
+    }
+
+    /** Whether a cue moves the lids around that time: a blink during a wink would shut both eyes. */
+    private boolean busy(double from, double to) {
+        return cues.stream().anyMatch(cue -> cue.expression().part == Expression.Part.LIDS
+                && from < (cue.toMs() == null ? Double.MAX_VALUE : cue.toMs() + LID_REST) && to > cue.fromMs() - LID_REST);
     }
 
     private static double lid(double ms) {
