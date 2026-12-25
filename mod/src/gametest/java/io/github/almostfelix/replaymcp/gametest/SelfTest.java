@@ -8,6 +8,8 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.minecraft.client.Minecraft;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
@@ -151,6 +153,47 @@ public final class SelfTest implements ClientModInitializer {
             JsonObject result = obj(bridge.result("camera.spectate", params("entityId", player[0].get("id").getAsInt())));
             bridge.result("camera.spectate", new JsonObject());
             return result.toString();
+        });
+
+        String name = player[0].get("name").getAsString();
+        step("skins.set", () -> {
+            Path folder = Path.of(obj(bridge.result("skins.list", null)).get("folder").getAsString());
+            writeSkin(folder.resolve("selftest-red.png"), 0xffff0000);
+            Files.writeString(folder.resolve("selftest-broken.png"), "not a picture");
+            JsonObject request = params("player", name);
+            request.addProperty("skin", "selftest-red");
+            JsonObject info = obj(bridge.result("skins.set", request));
+            check(info.getAsJsonArray("worn").size() == 1, "one skin worn");
+            check(info.getAsJsonArray("players").toString().contains(name), "player listed");
+            check(info.getAsJsonArray("skins").toString().contains("problem"), "broken skin reported");
+            check(wearsOwnSkin(), "the game draws the player with the new skin");
+            double yaw = Math.toRadians(player[0].get("yaw").getAsDouble());
+            JsonObject at = params("replayMs", middle);
+            at.add("pose", pose(px - 3 * Math.sin(yaw), py + 1.5, pz + 3 * Math.cos(yaw), Math.toDegrees(yaw) + 180, 10));
+            screenshot("05-skin", "png", wrap("at", at));
+            return info.toString();
+        });
+        step("skins.set rejects paths and missing files", () -> {
+            JsonObject request = params("player", name);
+            request.addProperty("skin", "../x");
+            expectKind("INVALID_ARGUMENT", "skins.set", request);
+            request.addProperty("skin", "no-such-skin");
+            expectKind("NOT_FOUND", "skins.set", request);
+            request.addProperty("skin", "selftest-broken");
+            return expectKind("INVALID_ARGUMENT", "skins.set", request);
+        });
+        step("skins are remembered", () -> {
+            bridge.result("replay.close", null);
+            check(!wearsOwnSkin(), "nobody dressed without a replay");
+            bridge.result("replay.open", params("name", REPLAY));
+            bridge.result("time.seek", params("replayMs", middle));
+            check(wearsOwnSkin(), "dressed again after reopening");
+            return "ok";
+        });
+        step("skins.reset", () -> {
+            JsonObject info = obj(bridge.result("skins.reset", null));
+            check(info.getAsJsonArray("worn").isEmpty() && !wearsOwnSkin(), "recorded skin back");
+            return "ok";
         });
 
         // The marker is placed after the structure is built, so the orbit starts there.
@@ -301,6 +344,23 @@ public final class SelfTest implements ClientModInitializer {
     }
 
     // --- helpers -------------------------------------------------------------------------
+
+    /** Whether the game draws a player with a texture of this mod. */
+    private static boolean wearsOwnSkin() throws Exception {
+        Minecraft mc = Minecraft.getInstance();
+        return mc.submit(() -> mc.level != null && mc.level.players().stream()
+                .anyMatch(p -> "replaymcp".equals(p.getSkin().body().texturePath().getNamespace()))).get();
+    }
+
+    private static void writeSkin(Path file, int argb) throws IOException {
+        BufferedImage image = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 64; y++) {
+            for (int x = 0; x < 64; x++) {
+                image.setRGB(x, y, y < 8 || y >= 16 || x < 32 ? argb : 0);
+            }
+        }
+        ImageIO.write(image, "png", file.toFile());
+    }
 
     /** Compares with where the game renders from, once a frame has been drawn there. */
     private static void checkLens(double y) throws Exception {
