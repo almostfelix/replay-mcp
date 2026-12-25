@@ -7,7 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
-- Staged-scene e2e test (`npm run test:e2e:staged`).
+- Staged-scene e2e test (`npm run test:e2e:staged`). It films a scene acted out by
+  [Carpet Actors](https://github.com/almostfelix/carpet-actors), fake players that move like real people.
+  They were developed here and now have their own repository.
 
 ### Fixed
 - Screenshots and previews no longer show the pause menu when the Minecraft window is in the

@@ -72,6 +72,13 @@ Shot types: **orbit, dolly, flyover, crane, follow, static, reveal**. You can al
 raw keyframes, free camera and screenshots too. The full tool reference is in
 [`server/README.md`](server/README.md).
 
+## Staging scenes
+
+Replay Mod can only move the camera. What happens in a recording was decided when it was recorded. To
+get a scene with players doing things on cue, record it with
+[**Carpet Actors**](https://github.com/almostfelix/carpet-actors): fake players that move like real people
+and act out a scene you or Claude wrote. Then edit the replay with the tools above.
+
 ## Safety
 
 The bridge listens on `127.0.0.1` only and requires a per-launch random token
