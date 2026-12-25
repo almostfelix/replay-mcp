@@ -34,6 +34,8 @@ import io.github.almostfelix.replaymcp.model.RenderPreset;
 import io.github.almostfelix.replaymcp.model.RenderRequest;
 import io.github.almostfelix.replaymcp.model.ReplayMetadata;
 import io.github.almostfelix.replaymcp.model.Screenshot;
+import io.github.almostfelix.replaymcp.model.SkinChoice;
+import io.github.almostfelix.replaymcp.model.SkinsInfo;
 import io.github.almostfelix.replaymcp.model.SurfaceGrid;
 import io.github.almostfelix.replaymcp.model.TimelineSample;
 import io.github.almostfelix.replaymcp.model.TimelineSpec;
@@ -82,6 +84,7 @@ public final class ReplayModBackend implements ReplayBackend {
 
     private final ReplayLibrary library = new ReplayLibrary();
     private final TimelineAdapter timelines = new TimelineAdapter();
+    private final SkinAdapter skins = new SkinAdapter(FabricLoader.getInstance().getGameDir());
     private final FrameWaiter frames = new FrameWaiter();
     private final EventRegistrations replayModEvents = new EventRegistrations();
 
@@ -131,6 +134,8 @@ public final class ReplayModBackend implements ReplayBackend {
     private void pump() {
         try {
             trackChunkActivity();
+            ReplayMetadata replay = current;
+            skins.follow(replay == null ? null : replay.name());
             frames.onFrame();
             long now = System.nanoTime();
             if (now - lastSnapshotNanos > SNAPSHOT_INTERVAL_NANOS) {
@@ -319,6 +324,7 @@ public final class ReplayModBackend implements ReplayBackend {
         });
         awaitFrames("loading the replay world", ReplayModBackend::worldReady, 2, OPEN_TIMEOUT_MS);
         awaitChunks(5);
+        skins.awaitDressed();
         lastLive = ClientThread.call("Reading the replay status", this::sampleLive);
         return current;
     }
@@ -376,6 +382,23 @@ public final class ReplayModBackend implements ReplayBackend {
     private static String modVersion(String id) {
         return FabricLoader.getInstance().getModContainer(id)
                 .map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("unknown");
+    }
+
+    // --- skins -------------------------------------------------------------------------
+
+    @Override
+    public SkinsInfo skins() throws RpcException {
+        return skins.info();
+    }
+
+    @Override
+    public void setSkin(String player, SkinChoice choice) throws RpcException {
+        skins.set(player, choice);
+    }
+
+    @Override
+    public void resetSkin(String player) throws RpcException {
+        skins.reset(player);
     }
 
     // --- time & camera -----------------------------------------------------------------

@@ -8,6 +8,8 @@ import io.github.almostfelix.replaymcp.model.Pose;
 import io.github.almostfelix.replaymcp.model.RenderRequest;
 import io.github.almostfelix.replaymcp.model.ReplayMetadata;
 import io.github.almostfelix.replaymcp.model.Screenshot;
+import io.github.almostfelix.replaymcp.model.SkinChoice;
+import io.github.almostfelix.replaymcp.model.SkinsInfo;
 import io.github.almostfelix.replaymcp.model.SurfaceGrid;
 import io.github.almostfelix.replaymcp.model.TimelineSample;
 import io.github.almostfelix.replaymcp.model.TimelineSpec;
@@ -87,6 +89,17 @@ public interface ReplayBackend {
 
     /** For each {@code [x, y, z]}, whether the block there has a non-empty collision shape. */
     boolean[] solid(List<double[]> points) throws RpcException;
+
+    // --- skins -------------------------------------------------------------------------
+
+    /** The skins folder and who wears what in the open replay. */
+    SkinsInfo skins() throws RpcException;
+
+    /** Dresses {@code player} (by name) and remembers it for this replay; the recording is not changed. */
+    void setSkin(String player, SkinChoice choice) throws RpcException;
+
+    /** Gives {@code player}, or everyone for {@code null}, the recorded skin back. */
+    void resetSkin(String player) throws RpcException;
 
     // --- timeline ----------------------------------------------------------------------
 
