@@ -117,6 +117,31 @@ with null where the chunk isn't loaded.
 
 ### `world.solid {points:[[x,y,z],...]}` (≤512) → `{solid:bool[]}` (true if the block's collision shape is non-empty)
 
+### Skins
+
+Players can wear another skin while the replay plays. The recording itself is never changed; the
+choices are remembered per replay in `config/replaymcp-looks.json` and put back on when it is opened.
+
+### `skins.list` → Skins
+```json
+{"folder":"C:/…/.minecraft/replay_skins",
+ "skins":[{"name":"knight","size":64,"model":"wide"},{"name":"holiday","problem":"a skin is 64x64 …"}],
+ "worn":[{"player":"Steve","skin":"knight","model":"auto"},{"player":"Alex","account":"jeb_","model":"slim"}],
+ "players":["Alex","Steve"]}
+```
+`skins` are the PNGs in `folder` (at most 500), `players` the names of the players present at the
+current replay time.
+
+### `skins.set {player, skin | account, model?:"auto"|"slim"|"wide"(="auto")}` → Skins
+Exactly one of `skin` (a bare name from `skins.list`, without `.png`) and `account` (a Minecraft account
+whose current skin is loaded from Mojang). `player` is a player name, upper and lower case are the same;
+it may be someone who isn't there yet. Skins are 64×64, the old 64×32, or a multiple up to 1024.
+`model` is the arm width: `slim` is 3 pixels, `wide` 4, and `auto` goes by the skin.
+`NOT_FOUND` if there is no such skin or account. The recorded cape stays.
+
+### `skins.reset {player?}` → Skins
+Gives the player, or everyone, the recorded skin back.
+
 ### Timeline
 
 The canonical timeline JSON exchanged over the bridge (simpler than Replay Mod's internal format):
