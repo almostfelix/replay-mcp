@@ -1,0 +1,206 @@
+package io.github.almostfelix.replaymcp.model;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/**
+ * Everything one player's face does in a replay.
+ *
+ * @param idle whether the player blinks and glances around by themselves
+ */
+public record FacePlan(boolean idle, List<FaceCue> cues) {
+    /** Where the eyes have to turn to see a target: x and y as in {@link FaceState}, or {@code null} if it isn't there. */
+    @FunctionalInterface
+    public interface Gaze {
+        double[] towards(String target);
+    }
+
+    private static final int MAX_CUES = 1000;
+    private static final double MOOD_IN = 220;
+    private static final double MOOD_OUT = 260;
+    private static final double LID_DOWN = 80;
+    private static final double LID_UP = 120;
+    private static final double SACCADE = 70;
+    /** One natural blink every so often: the time is cut into slots with one blink somewhere in each. */
+    private static final int BLINK_SLOT = 3600;
+    private static final int BLINK_LENGTH = 230;
+    private static final int GLANCE_SLOT = 6500;
+    private static final int SYLLABLE = 165;
+
+    public FacePlan {
+        cues = cues.stream().sorted(Comparator.comparingInt(FaceCue::fromMs)).toList();
+    }
+
+    /** Reads what {@link #toJson} writes; the exception message says what is wrong with it. */
+    public static FacePlan fromJson(JsonObject json) {
+        JsonElement idle = json.get("idle");
+        if (idle != null && !(idle instanceof JsonPrimitive p && p.isBoolean())) {
+            throw new IllegalArgumentException("idle must be a boolean");
+        }
+        if (!(json.get("cues") instanceof JsonArray array) || array.size() > MAX_CUES) {
+            throw new IllegalArgumentException("cues must be an array of at most " + MAX_CUES);
+        }
+        List<FaceCue> cues = new ArrayList<>();
+        for (int i = 0; i < array.size(); i++) {
+            try {
+                if (!array.get(i).isJsonObject()) {
+                    throw new IllegalArgumentException("must be an object");
+                }
+                cues.add(FaceCue.fromJson(array.get(i).getAsJsonObject()));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("cues[" + i + "]: " + e.getMessage(), e);
+            }
+        }
+        return new FacePlan(idle == null || idle.getAsBoolean(), cues);
+    }
+
+    /** Whether the face is just the one on the skin, all the time. */
+    public boolean isEmpty() {
+        return !idle && cues.isEmpty();
+    }
+
+    public JsonObject toJson() {
+        JsonObject json = new JsonObject();
+        json.addProperty("idle", idle);
+        JsonArray array = new JsonArray();
+        cues.forEach(cue -> array.add(cue.toJson()));
+        json.add("cues", array);
+        return json;
+    }
+
+    /**
+     * The face at a moment of the replay. It depends on nothing but the arguments, so a preview and a
+     * render show the same.
+     *
+     * @param seed tells players apart, so that they don't blink together
+     */
+    public FaceState at(double ms, int seed, Gaze gaze) {
+        FaceState face = FaceState.NEUTRAL;
+        for (FaceCue cue : cues) {
+            if (cue.expression().part == Expression.Part.MOOD) {
+                double w = weight(cue, ms, MOOD_IN, MOOD_OUT);
+                if (w > 0) {
+                    face = face.towards(FaceState.NEUTRAL.towards(cue.expression().face, cue.strength()), w);
+                    if (cue.expression() == Expression.SLEEPY) {
+                        double nod = 0.18 * w * cue.strength() * Math.sin((ms - cue.fromMs()) / 620);
+                        face = face.closing(face.lidLeft() + nod, face.lidRight() + nod);
+                    }
+                }
+            }
+        }
+        double looking = 0;
+        double left = 0;
+        double right = 0;
+        for (FaceCue cue : cues) {
+            switch (cue.expression()) {
+                case LOOK -> {
+                    double w = weight(cue, ms, SACCADE, SACCADE);
+                    double[] to = cue.lookAt() == null ? new double[]{cue.lookX(), cue.lookY()} : gaze.towards(cue.lookAt());
+                    if (w > 0 && to != null) {
+                        looking = Math.max(looking, w);
+                        face = face.looking(to[0] * cue.strength(), to[1] * cue.strength(), w);
+                    }
+                }
+                case TALK -> {
+                    double w = weight(cue, ms, 60, 90);
+                    if (w > 0) {
+                        double[] mouth = syllable(ms - cue.fromMs(), seed);
+                        face = face.speaking(Math.max(mouth[0], 0.3 * face.open()) * cue.strength(), mouth[1], w);
+                    }
+                }
+                case BLINK, CLOSED, WINK_LEFT, WINK_RIGHT -> {
+                    double w = weight(cue, ms, LID_DOWN, LID_UP) * cue.strength();
+                    left = cue.expression() == Expression.WINK_RIGHT ? left : Math.max(left, w);
+                    right = cue.expression() == Expression.WINK_LEFT ? right : Math.max(right, w);
+                    if (cue.expression() == Expression.WINK_LEFT || cue.expression() == Expression.WINK_RIGHT) {
+                        // A wink pulls the mouth along a little.
+                        face = face.towards(new FaceState(face.lidLeft(), face.lidRight(), Math.max(face.squint(), 0.25),
+                                face.wide(), face.lookX(), face.lookY(), face.brow(), face.browRaise(), face.browTilt(),
+                                Math.max(face.smile(), 0.6), face.open(), face.round()), w);
+                    }
+                }
+                default -> {
+                }
+            }
+        }
+        if (idle) {
+            double blink = blink(ms, seed);
+            left = Math.max(left, blink);
+            right = Math.max(right, blink);
+            if (looking < 1) {
+                double[] glance = glance(ms, seed);
+                face = face.looking(glance[0], glance[1], glance[2] * (1 - looking));
+            }
+        }
+        return face.closing(left, right).rounded();
+    }
+
+    /** How strongly a cue shows: eases in after its start and is gone at its end. */
+    private static double weight(FaceCue cue, double ms, double in, double out) {
+        if (ms <= cue.fromMs() || cue.toMs() != null && ms >= cue.toMs()) {
+            return 0;
+        }
+        double length = cue.toMs() == null ? Double.MAX_VALUE : cue.toMs() - cue.fromMs();
+        double squeeze = Math.min(1, length / (in + out));
+        double w = smooth((ms - cue.fromMs()) / (in * squeeze));
+        return cue.toMs() == null ? w : Math.min(w, smooth((cue.toMs() - ms) / (out * squeeze)));
+    }
+
+    private static double blink(double ms, int seed) {
+        long slot = (long) Math.floor(ms / BLINK_SLOT);
+        double start = slot * BLINK_SLOT + random(seed, slot, 1) * (BLINK_SLOT - 2.5 * BLINK_LENGTH);
+        double result = lid(ms - start);
+        // Now and then people blink twice.
+        return random(seed, slot, 2) < 0.18 ? Math.max(result, lid(ms - start - 1.3 * BLINK_LENGTH)) : result;
+    }
+
+    private static double lid(double ms) {
+        return ms <= 0 || ms >= BLINK_LENGTH ? 0 : Math.min(smooth(ms / LID_DOWN), smooth((BLINK_LENGTH - ms) / LID_UP));
+    }
+
+    /** A short look to the side: x, y and how much of it. */
+    private static double[] glance(double ms, int seed) {
+        long slot = (long) Math.floor(ms / GLANCE_SLOT);
+        double length = 450 + 700 * random(seed, slot, 3);
+        double start = slot * GLANCE_SLOT + random(seed, slot, 4) * (GLANCE_SLOT - length);
+        double x = (random(seed, slot, 5) < 0.5 ? -1 : 1) * (0.5 + 0.5 * random(seed, slot, 6));
+        double y = 0.6 * random(seed, slot, 7) - 0.2;
+        double t = ms - start;
+        return new double[]{x, y, Math.min(smooth(t / SACCADE), smooth((length - t) / SACCADE))};
+    }
+
+    /** The mouth while talking: how open and how round. */
+    private static double[] syllable(double ms, int seed) {
+        long n = (long) Math.floor(ms / SYLLABLE);
+        double w = smooth(ms / SYLLABLE - n);
+        double[] a = shape(n, seed);
+        double[] b = shape(n + 1, seed);
+        return new double[]{a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w};
+    }
+
+    private static double[] shape(long n, int seed) {
+        // Open and nearly closed take turns, with a pause for breath once in a while.
+        boolean pause = random(seed, n / 11, 8) * 11 > 3 && n % 11 >= 9;
+        double open = pause ? 0 : n % 2 == 0 ? 0.35 + 0.6 * random(seed, n, 9) : 0.25 * random(seed, n, 9);
+        return new double[]{open, 0.8 * random(seed, n, 10)};
+    }
+
+    private static double smooth(double x) {
+        double t = Math.clamp(x, 0, 1);
+        return t * t * (3 - 2 * t);
+    }
+
+    /** Always the same number between 0 and 1 for the same arguments. */
+    private static double random(int seed, long slot, int what) {
+        long h = seed * 0x9E3779B97F4A7C15L + slot * 0xC2B2AE3D27D4EB4FL + what * 0x165667B19E3779F9L;
+        h = (h ^ h >>> 30) * 0xBF58476D1CE4E5B9L;
+        h = (h ^ h >>> 27) * 0x94D049BB133111EBL;
+        return ((h ^ h >>> 31) >>> 11) * 0x1.0p-53;
+    }
+}
