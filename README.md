@@ -66,11 +66,18 @@ The mod exposes precise primitives (seek, camera, timeline, screenshot, render).
 - "Follow me from 4:00 to 4:30 from behind and a bit above. Half speed."
 - "Fly over the village at 40 blocks high, starting at 1:00 for 12 seconds."
 - "Show me a preview." / "Lower the camera by 5 blocks and try again."
+- "Give Alex the skin `knight`." / "Make Steve look like the account jeb_."
 - "Render it as `base-orbit` in 1080p at 60 fps."
 
 Shot types: **orbit, dolly, flyover, crane, follow, static, reveal**. You can always drop down to
 raw keyframes, free camera and screenshots too. The full tool reference is in
 [`server/README.md`](server/README.md).
+
+## Skins
+
+Players can wear another skin than the one they were recorded in. Put skin PNGs into `replay_skins/` in
+your game folder, or name a Minecraft account, and tell Claude who should wear what. It works on
+recordings you already have, never changes them, and is remembered for each replay.
 
 ## Staging scenes
 
@@ -83,7 +90,8 @@ and act out a scene you or Claude wrote. Then edit the replay with the tools abo
 
 The bridge listens on `127.0.0.1` only and requires a per-launch random token
 (`~/.replay-mcp/bridge.json`). It takes replay **names**, never paths, writes renders only into
-`replay_videos/`, and has no command or code execution. See [SECURITY.md](SECURITY.md).
+`replay_videos/`, reads skins only from
+`replay_skins/`, and has no command or code execution. See [SECURITY.md](SECURITY.md).
 
 ## Development
 

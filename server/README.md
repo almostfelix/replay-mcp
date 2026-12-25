@@ -88,6 +88,7 @@ and positive pitch looks down.
 |           | `apply_shot`                          | Writes a plan into the timeline (`replace` or `append`)                                                               |
 |           | `preview_shot`                        | Contact sheet of screenshots along a plan or the applied timeline, which Claude uses to check its own work            |
 |           | `play_preview` / `stop_preview`       | Plays the path in the game window for you                                                                             |
+| Skins     | `list_skins`, `set_skin`              | Dress players in a PNG from `replay_skins/` or in a Minecraft account's skin, or give the recorded one back           |
 | Low level | `seek`, `set_speed`                   | Replay time and playback speed                                                                                        |
 |           | `set_camera`, `look_at`, `screenshot` | Free camera control and inline images (no HUD)                                                                        |
 |           | `get_timeline`, `set_timeline`        | Read the raw keyframes, or replace them (yaw unwrapped automatically)                                                 |
