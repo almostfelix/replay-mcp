@@ -116,7 +116,7 @@ export function registerFaceTools(server: McpServer, ctx: AppContext): void {
     {
       title: 'Animate a face',
       description:
-        "Make a player's face act in the open replay: smile, laugh, sad, angry, surprised, sleepy, wink, blink, close the eyes, look somewhere, talk. " +
+        "Make a player's face act in the open replay: 22 moods from smile, laugh and love to crying, furious and scared, plus wink, blink, close the eyes, look somewhere, talk. " +
         'Each cue has a replay time. Moods, eyes, lids and mouth combine, so someone can smile, talk and look at another player at once. ' +
         'Players with cues also blink naturally (`idle`). Works on existing recordings without changing them, in previews, screenshots and renders, and is remembered per replay. ' +
         'Faces are small: use close shots (follow or static, 1.5 to 3 blocks away, at eye height 1.6).',
