@@ -82,8 +82,8 @@ recordings you already have, never changes them, and is remembered for each repl
 
 ## Faces
 
-Players can act with their faces: smile, laugh, sad, angry, surprised, sleepy, wink, blink, look at the camera
-or at another player, and talk. Tell Claude who does what and when; between that they blink by themselves. It
+Players can act with their faces: 22 moods such as smile, laugh, smirk, love, crying, furious, scared or
+confused, and they can wink, blink, look at the camera or at another player, and talk. Tell Claude who does what and when; between that they blink by themselves. It
 works on existing recordings and on most skins with an ordinary face, without any resource pack. Go
 close: a face is only half a block wide.
 

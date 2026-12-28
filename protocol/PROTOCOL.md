@@ -163,7 +163,9 @@ Replaces everything the player's face does; `idle:false` with no cues removes it
 - `idle`: blink and glance around naturally, apart from the cues.
 - Cue: `fromMs`, `toMs` (null = keep it up), `expression`, `strength` (0..1, default 1).
 - `expression`, by the part of the face it moves:
-  - mood: `neutral`, `smile`, `laugh`, `sad`, `angry`, `surprised`, `sleepy`
+  - mood: `neutral`, `smile`, `grin`, `happy`, `laugh`, `smirk`, `evil`, `love`,
+    `shy`, `kiss`, `silly`, `sad`, `crying`, `angry`, `furious`, `disgusted`,
+    `surprised`, `scared`, `scream`, `hurt`, `confused`, `bored`, `sleepy`
   - lids: `blink`, `wink-left`, `wink-right`, `closed`
   - eyes: `look`, with `lookX` (1 = all the way to the player's own left, -1 = right) and `lookY` (1 = down,
     -1 = up), or with `lookAt`: `"camera"` or the name of a player to keep looking at
