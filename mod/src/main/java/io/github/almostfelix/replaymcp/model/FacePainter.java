@@ -97,8 +97,8 @@ public final class FacePainter {
 
     private void draw(int[] pixels, FaceState s) {
         cheeks(pixels, s);
-        eye(pixels, s, FaceLayout.RIGHT_EYE, s.get(Feature.LID_RIGHT), layout.irisInner() ? 1 : 0);
-        eye(pixels, s, FaceLayout.LEFT_EYE, s.get(Feature.LID_LEFT), layout.irisInner() ? 0 : 1);
+        eye(pixels, s, FaceLayout.RIGHT_EYE, lid(s, Feature.LID_RIGHT), layout.irisInner() ? 1 : 0);
+        eye(pixels, s, FaceLayout.LEFT_EYE, lid(s, Feature.LID_LEFT), layout.irisInner() ? 0 : 1);
         closedEye(pixels, s, FaceLayout.RIGHT_EYE, 1);
         closedEye(pixels, s, FaceLayout.LEFT_EYE, -1);
         double shown = browShown(s);
@@ -111,7 +111,7 @@ public final class FacePainter {
             brow(pixels, s, FaceLayout.RIGHT_EYE, 1);
             brow(pixels, s, FaceLayout.LEFT_EYE, -1);
         }
-        if (s.get(Feature.HEARTS) > 0) {
+        if (s.get(Feature.HEARTS) > 0.5) {
             heart(pixels, s, FaceLayout.RIGHT_EYE + 1);
             heart(pixels, s, FaceLayout.LEFT_EYE + 1);
         }
@@ -120,6 +120,17 @@ public final class FacePainter {
             tears(pixels, s, FaceLayout.RIGHT_EYE + 0.75, 0);
             tears(pixels, s, FaceLayout.LEFT_EYE + 1.25, 0.45);
         }
+    }
+
+    /** Eyes close on the way to another shape, which then opens out of the closed ones: no fading. */
+    private static double lid(FaceState s, Feature lid) {
+        double other = s.get(Feature.ARCHES) + s.get(Feature.SCRUNCH) + s.get(Feature.HEARTS);
+        return Math.max(s.get(lid), Math.min(1, 2 * other));
+    }
+
+    /** How far another shape of the eyes has opened. */
+    private static double opened(double amount) {
+        return Math.clamp(2 * amount - 1, 0, 1);
     }
 
     /** @param rest where the iris is on the skin: 0 or 1 pixels from the left of the eye */
@@ -162,41 +173,42 @@ public final class FacePainter {
     private void closedEye(int[] pixels, FaceState s, double x, int inner) {
         double arches = s.get(Feature.ARCHES);
         double scrunch = s.get(Feature.SCRUNCH);
-        double shown = Math.min(1, arches + scrunch);
+        double shown = opened(arches + scrunch);
         if (shown <= 0) {
             return;
         }
+        double all = arches + scrunch;
         double top = layout.eyeTop();
         double bottom = top + layout.eyeHeight();
         double middle = (top + bottom) / 2;
-        int line = FaceLayout.shade(layout.skin(), 0.32);
-        fill(pixels, x, top - 0.55 * s.get(Feature.WIDE), x + 2, bottom + 0.12 * s.get(Feature.WIDE), layout.skin(), shown);
+        int line = FaceLayout.shade(layout.skin(), 0.5 - 0.18 * shown);
+        fill(pixels, x, top - 0.55 * s.get(Feature.WIDE), x + 2, bottom + 0.12 * s.get(Feature.WIDE), layout.skin(), 1);
         columns(x, x + 2, (from, to) -> {
             double u = (from + to) / 2 - x - 1;
-            double arch = middle + (layout.ownBrows() ? 0.45 : 0.3) - 0.75 * (1 - u * u);
-            fill(pixels, from, arch - 0.17, to, arch + 0.17, line, arches);
+            double bow = middle + 0.3 + (layout.ownBrows() ? 0.15 : 0) * shown - 0.75 * (1 - u * u) * shown * arches / all;
             // The two lines of a > meet at the nose.
-            double apart = 0.27 * (1 - u * inner);
-            fill(pixels, from, middle - apart - 0.15, to, middle - apart + 0.15, line, scrunch);
-            fill(pixels, from, middle + apart - 0.15, to, middle + apart + 0.15, line, scrunch);
+            double centre = bow - 0.3 * shown * scrunch / all;
+            double apart = 0.27 * (1 - u * inner) * shown * scrunch / all;
+            fill(pixels, from, centre - apart - 0.16, to, centre - apart + 0.16, line, 1);
+            fill(pixels, from, centre + apart - 0.16, to, centre + apart + 0.16, line, 1);
         });
     }
 
     private void heart(int[] pixels, FaceState s, double x) {
-        double shown = Math.min(1, s.get(Feature.HEARTS));
+        double shown = opened(s.get(Feature.HEARTS));
         double beat = 1 + 0.1 * Math.sin(2 * Math.PI * s.get(Feature.PHASE));
         // Low eyes are close to the mouth, which the hearts must not cover.
         double middle = Math.min(4.5, layout.eyeTop() + layout.eyeHeight() / 2.0);
         fill(pixels, x - 1, layout.eyeTop() - 0.55 * s.get(Feature.WIDE), x + 1, layout.eyeTop() + layout.eyeHeight(),
-                layout.skin(), shown);
-        double half = 1.12 * beat * (0.4 + 0.6 * shown);
+                layout.skin(), 1);
+        double half = 1.12 * beat * (0.1 + 0.9 * shown);
         columns(x - half, x + half, (from, to) -> {
             double u = Math.min(1, Math.abs((from + to) / 2 - x) / half);
             // Two round tops that meet in a dent, and straight sides down to the point.
             double up = 0.32 + 0.5 * Math.sqrt(Math.max(0, 1 - 4 * (u - 0.5) * (u - 0.5)));
-            fill(pixels, from, middle - up * half, to, middle + (0.95 - u * 1.15) * half, HEART, shown);
+            fill(pixels, from, middle - up * half, to, middle + (0.95 - u * 1.15) * half, HEART, 1);
         });
-        fill(pixels, x - 0.62 * half, middle - 0.5 * half, x - 0.32 * half, middle - 0.2 * half, 0xffffb3bd, shown);
+        fill(pixels, x - 0.62 * half, middle - 0.5 * half, x - 0.32 * half, middle - 0.2 * half, 0xffffb3bd, 1);
     }
 
     /** @param later how far this eye's tears are behind, so that they don't fall together */
