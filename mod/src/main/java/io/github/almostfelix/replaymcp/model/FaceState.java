@@ -1,62 +1,125 @@
 package io.github.almostfelix.replaymcp.model;
 
-/**
- * What a face looks like at one moment. Everything is 0 for the face as it is drawn on the skin;
- * left and right are the player's own.
- *
- * @param lidLeft   how far the left eye is closed, 1 is shut
- * @param lidRight  how far the right eye is closed, 1 is shut
- * @param squint    how far the lower lids are raised, as in a smile
- * @param wide      how far the eyes are opened wider than normal
- * @param lookX     where the eyes look: 1 to the player's left, -1 to the right
- * @param lookY     where the eyes look: 1 down, -1 up
- * @param brow      how visible the eyebrows are; skins rarely have any
- * @param browRaise eyebrows up (positive) or down
- * @param browTilt  inner ends down (positive, angry) or up (sad)
- * @param smile     corners of the mouth up (positive) or down
- * @param open      how far the mouth is open
- * @param round     how narrow and round the mouth is, as in "oh"
- */
-public record FaceState(double lidLeft, double lidRight, double squint, double wide, double lookX, double lookY,
-                        double brow, double browRaise, double browTilt, double smile, double open, double round) {
-    public static final FaceState NEUTRAL = new FaceState(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.Map;
+
+/** What a face looks like at one moment: how much of every {@link Feature}. Everything is 0 for a face at rest. */
+public final class FaceState {
+    /** Something about a face that can change. Left and right are the player's own. */
+    public enum Feature {
+        /** How far the left eye is closed, 1 is shut. */
+        LID_LEFT,
+        /** How far the right eye is closed, 1 is shut. */
+        LID_RIGHT,
+        /** How far the lower lids are raised, as in a smile. */
+        SQUINT,
+        /** How far the eyes are opened wider than normal. */
+        WIDE,
+        /** Where the eyes look: 1 to the player's left, -1 to the right. */
+        LOOK_X,
+        /** Where the eyes look: 1 down, -1 up. */
+        LOOK_Y,
+        /** Eyes closed to happy arches. */
+        ARCHES,
+        /** Eyes squeezed shut, like {@code > <}. */
+        SCRUNCH,
+        /** Hearts instead of eyes. */
+        HEARTS,
+        /** How visible the eyebrows are; skins rarely have any. */
+        BROW,
+        /** Eyebrows up (positive) or down. */
+        BROW_RAISE,
+        /** Inner ends of the eyebrows down (positive, angry) or up (sad). */
+        BROW_TILT,
+        /** The left eyebrow higher than the right one. */
+        BROW_SKEW,
+        /** Corners of the mouth up (positive) or down. */
+        SMILE,
+        /** Only the left corner of the mouth up. */
+        SMIRK,
+        /** Lips pressed to a thin line. */
+        PRESS,
+        /** Lips trembling in a wavy line. */
+        WAVY,
+        /** How far the mouth is open. */
+        OPEN,
+        /** How narrow and round the mouth is, as in "oh". */
+        ROUND,
+        /** Clenched teeth in the open mouth. */
+        TEETH,
+        /** Tongue out. */
+        TONGUE,
+        /** Red cheeks. */
+        BLUSH,
+        /** Tears running down. */
+        TEARS,
+        /** Where in its cycle something that repeats is, from 0 to 1: a falling tear, a beating heart. */
+        PHASE
+    }
+
+    private static final Feature[] FEATURES = Feature.values();
+    public static final FaceState NEUTRAL = new FaceState(new double[FEATURES.length]);
     /** Steps finer than this can't be seen; without rounding every frame would be a new picture. */
     private static final double STEPS = 128;
 
+    private final double[] values;
+
+    private FaceState(double[] values) {
+        this.values = values;
+    }
+
+    public double get(Feature feature) {
+        return values[feature.ordinal()];
+    }
+
+    public FaceState with(Feature feature, double value) {
+        double[] changed = values.clone();
+        changed[feature.ordinal()] = value;
+        return new FaceState(changed);
+    }
+
     /** This face on the way to {@code to}: 0 is this one, 1 the other. */
-    public FaceState towards(FaceState to, double w) {
-        return new FaceState(mix(lidLeft, to.lidLeft, w), mix(lidRight, to.lidRight, w), mix(squint, to.squint, w),
-                mix(wide, to.wide, w), mix(lookX, to.lookX, w), mix(lookY, to.lookY, w), mix(brow, to.brow, w),
-                mix(browRaise, to.browRaise, w), mix(browTilt, to.browTilt, w), mix(smile, to.smile, w),
-                mix(open, to.open, w), mix(round, to.round, w));
+    FaceState towards(FaceState to, double w) {
+        double[] mixed = new double[values.length];
+        Arrays.setAll(mixed, i -> values[i] + (to.values[i] - values[i]) * w);
+        return new FaceState(mixed);
     }
 
-    /** This face with the lids at least this far closed. */
-    FaceState closing(double left, double right) {
-        return new FaceState(Math.max(lidLeft, left), Math.max(lidRight, right), squint, wide, lookX, lookY,
-                brow, browRaise, browTilt, smile, open, round);
+    /** This face with one feature on the way to {@code value}. */
+    FaceState towards(Feature feature, double value, double w) {
+        return with(feature, get(feature) + (value - get(feature)) * w);
     }
 
-    FaceState looking(double x, double y, double w) {
-        return new FaceState(lidLeft, lidRight, squint, wide, mix(lookX, x, w), mix(lookY, y, w),
-                brow, browRaise, browTilt, smile, open, round);
-    }
-
-    FaceState speaking(double newOpen, double newRound, double w) {
-        return new FaceState(lidLeft, lidRight, squint, wide, lookX, lookY,
-                brow, browRaise, browTilt, smile, mix(open, newOpen, w), mix(round, newRound, w));
+    /** This face with at least that much of a feature. */
+    FaceState atLeast(Feature feature, double value) {
+        return get(feature) >= value ? this : with(feature, value);
     }
 
     FaceState rounded() {
-        return new FaceState(step(lidLeft), step(lidRight), step(squint), step(wide), step(lookX), step(lookY),
-                step(brow), step(browRaise), step(browTilt), step(smile), step(open), step(round));
+        double[] rounded = new double[values.length];
+        Arrays.setAll(rounded, i -> Math.round(values[i] * STEPS) / STEPS + 0.0);
+        return new FaceState(rounded);
     }
 
-    private static double step(double v) {
-        return Math.round(v * STEPS) / STEPS + 0.0;
+    @Override
+    public boolean equals(Object o) {
+        return o instanceof FaceState other && Arrays.equals(values, other.values);
     }
 
-    private static double mix(double a, double b, double w) {
-        return a + (b - a) * w;
+    @Override
+    public int hashCode() {
+        return Arrays.hashCode(values);
+    }
+
+    @Override
+    public String toString() {
+        Map<Feature, Double> set = new EnumMap<>(Feature.class);
+        for (Feature feature : FEATURES) {
+            if (get(feature) != 0) {
+                set.put(feature, get(feature));
+            }
+        }
+        return "FaceState" + set;
     }
 }

@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import io.github.almostfelix.replaymcp.model.FaceState.Feature;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -15,7 +16,7 @@ import java.util.List;
  * @param idle whether the player blinks and glances around by themselves
  */
 public record FacePlan(boolean idle, List<FaceCue> cues) {
-    /** Where the eyes have to turn to see a target: x and y as in {@link FaceState}, or {@code null} if it isn't there. */
+    /** Where the eyes have to turn to see a target: x and y as in {@link Feature}, or {@code null} if it isn't there. */
     @FunctionalInterface
     public interface Gaze {
         double[] towards(String target);
@@ -34,6 +35,8 @@ public record FacePlan(boolean idle, List<FaceCue> cues) {
     private static final int LID_REST = 300;
     private static final int GLANCE_SLOT = 6500;
     private static final int SYLLABLE = 165;
+    private static final double TEAR = 1100;
+    private static final double HEARTBEAT = 750;
 
     public FacePlan {
         cues = cues.stream().sorted(Comparator.comparingInt(FaceCue::fromMs)).toList();
@@ -89,10 +92,7 @@ public record FacePlan(boolean idle, List<FaceCue> cues) {
                 double w = weight(cue, ms, MOOD_IN, MOOD_OUT);
                 if (w > 0) {
                     face = face.towards(FaceState.NEUTRAL.towards(cue.expression().face, cue.strength()), w);
-                    if (cue.expression() == Expression.SLEEPY) {
-                        double nod = 0.18 * w * cue.strength() * Math.sin((ms - cue.fromMs()) / 620);
-                        face = face.closing(face.lidLeft() + nod, face.lidRight() + nod);
-                    }
+                    face = moving(face, cue.expression(), ms - cue.fromMs(), w * cue.strength());
                 }
             }
         }
@@ -106,14 +106,16 @@ public record FacePlan(boolean idle, List<FaceCue> cues) {
                     double[] to = cue.lookAt() == null ? new double[]{cue.lookX(), cue.lookY()} : gaze.towards(cue.lookAt());
                     if (w > 0 && to != null) {
                         looking = Math.max(looking, w);
-                        face = face.looking(to[0] * cue.strength(), to[1] * cue.strength(), w);
+                        face = looking(face, to[0] * cue.strength(), to[1] * cue.strength(), w);
                     }
                 }
                 case TALK -> {
                     double w = weight(cue, ms, 60, 90);
                     if (w > 0) {
                         double[] mouth = syllable(ms - cue.fromMs(), seed);
-                        face = face.speaking(Math.max(mouth[0], 0.3 * face.open()) * cue.strength(), mouth[1], w);
+                        double open = Math.max(mouth[0], 0.3 * face.get(Feature.OPEN)) * cue.strength();
+                        face = face.towards(Feature.OPEN, open, w).towards(Feature.ROUND, mouth[1], w)
+                                .towards(Feature.TEETH, 0, w).towards(Feature.TONGUE, 0, w);
                     }
                 }
                 case BLINK, CLOSED, WINK_LEFT, WINK_RIGHT -> {
@@ -122,9 +124,7 @@ public record FacePlan(boolean idle, List<FaceCue> cues) {
                     right = cue.expression() == Expression.WINK_LEFT ? right : Math.max(right, w);
                     if (cue.expression() == Expression.WINK_LEFT || cue.expression() == Expression.WINK_RIGHT) {
                         // A wink pulls the mouth along a little.
-                        face = face.towards(new FaceState(face.lidLeft(), face.lidRight(), Math.max(face.squint(), 0.25),
-                                face.wide(), face.lookX(), face.lookY(), face.brow(), face.browRaise(), face.browTilt(),
-                                Math.max(face.smile(), 0.6), face.open(), face.round()), w);
+                        face = face.towards(face.atLeast(Feature.SQUINT, 0.25).atLeast(Feature.SMILE, 0.6), w);
                     }
                 }
                 default -> {
@@ -137,10 +137,30 @@ public record FacePlan(boolean idle, List<FaceCue> cues) {
             right = Math.max(right, blink);
             if (looking < 1) {
                 double[] glance = glance(ms, seed);
-                face = face.looking(glance[0], glance[1], glance[2] * (1 - looking));
+                face = looking(face, glance[0], glance[1], glance[2] * (1 - looking));
             }
         }
-        return face.closing(left, right).rounded();
+        return face.atLeast(Feature.LID_LEFT, left).atLeast(Feature.LID_RIGHT, right).rounded();
+    }
+
+    private static FaceState looking(FaceState face, double x, double y, double w) {
+        return face.towards(Feature.LOOK_X, x, w).towards(Feature.LOOK_Y, y, w);
+    }
+
+    /** What keeps moving while a mood lasts. */
+    private static FaceState moving(FaceState face, Expression mood, double ms, double w) {
+        return switch (mood) {
+            case SLEEPY -> {
+                double nod = 0.18 * w * Math.sin(ms / 620);
+                yield face.with(Feature.LID_LEFT, face.get(Feature.LID_LEFT) + nod)
+                        .with(Feature.LID_RIGHT, face.get(Feature.LID_RIGHT) + nod);
+            }
+            case LAUGH -> face.with(Feature.OPEN, face.get(Feature.OPEN) * (1 - 0.3 * w * (0.5 - 0.5 * Math.cos(ms / 45))));
+            case SCARED -> face.with(Feature.LOOK_X, face.get(Feature.LOOK_X) + 0.12 * w * Math.sin(ms / 28));
+            case CRYING -> face.with(Feature.PHASE, ms / TEAR % 1);
+            case LOVE -> face.with(Feature.PHASE, ms / HEARTBEAT % 1);
+            default -> face;
+        };
     }
 
     /** How strongly a cue shows: eases in after its start and is gone at its end. */

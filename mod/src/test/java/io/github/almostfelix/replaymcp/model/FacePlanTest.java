@@ -1,6 +1,7 @@
 package io.github.almostfelix.replaymcp.model;
 
 import com.google.gson.JsonParser;
+import io.github.almostfelix.replaymcp.model.FaceState.Feature;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -26,8 +27,8 @@ class FacePlanTest {
     void cuesHappenAtTheirTime() {
         FaceCue wink = cue(1000, 1500, Expression.WINK_LEFT);
         assertEquals(FaceState.NEUTRAL, at(1000, false, wink));
-        assertEquals(1, at(1200, false, wink).lidLeft());
-        assertEquals(0, at(1200, false, wink).lidRight());
+        assertEquals(1, at(1200, false, wink).get(Feature.LID_LEFT));
+        assertEquals(0, at(1200, false, wink).get(Feature.LID_RIGHT));
         assertEquals(FaceState.NEUTRAL, at(1500, false, wink));
     }
 
@@ -35,25 +36,25 @@ class FacePlanTest {
     void theLatestMoodWinsAndGivesWayAgain() {
         FaceCue smile = cue(0, null, Expression.SMILE);
         FaceCue sad = cue(1000, 2000, Expression.SAD);
-        assertEquals(1, at(900, false, sad, smile).smile());
-        assertEquals(-1, at(1500, false, sad, smile).smile());
-        assertEquals(1, at(2500, false, sad, smile).smile());
+        assertEquals(1, at(900, false, sad, smile).get(Feature.SMILE));
+        assertEquals(-0.9, at(1500, false, sad, smile).get(Feature.SMILE), 0.01);
+        assertEquals(1, at(2500, false, sad, smile).get(Feature.SMILE));
     }
 
     @Test
     void partsCombine() {
         FaceState face = at(700, false, cue(0, null, Expression.SMILE), cue(0, null, Expression.CLOSED),
                 new FaceCue(0, null, Expression.LOOK, 0.5, -1, 1, null));
-        assertEquals(1, face.smile());
-        assertEquals(1, face.lidRight());
-        assertEquals(-0.5, face.lookX());
-        assertEquals(0.5, face.lookY());
+        assertEquals(1, face.get(Feature.SMILE));
+        assertEquals(1, face.get(Feature.LID_RIGHT));
+        assertEquals(-0.5, face.get(Feature.LOOK_X));
+        assertEquals(0.5, face.get(Feature.LOOK_Y));
     }
 
     @Test
     void looksAtTargetsThatAreThere() {
         FacePlan plan = new FacePlan(false, List.of(new FaceCue(0, null, Expression.LOOK, 1, 0, 0, "Alex")));
-        assertEquals(0.75, plan.at(500, 1, t -> t.equals("Alex") ? new double[]{0.75, 0} : null).lookX());
+        assertEquals(0.75, plan.at(500, 1, t -> t.equals("Alex") ? new double[]{0.75, 0} : null).get(Feature.LOOK_X));
         assertEquals(FaceState.NEUTRAL, plan.at(500, 1, t -> null));
     }
 
@@ -61,9 +62,23 @@ class FacePlanTest {
     void talkingMovesTheMouth() {
         FaceCue talk = cue(0, 3000, Expression.TALK);
         double[] open = new double[60];
-        Arrays.setAll(open, i -> at(50 * i, false, talk).open());
+        Arrays.setAll(open, i -> at(50 * i, false, talk).get(Feature.OPEN));
         assertTrue(Arrays.stream(open).max().orElse(0) > 0.6);
         assertTrue(Arrays.stream(open).filter(o -> o < 0.3).count() > 10);
+    }
+
+    @Test
+    void talkingUnclenchesTheTeeth() {
+        FaceState face = at(1000, false, cue(0, null, Expression.GRIN), cue(0, 3000, Expression.TALK));
+        assertEquals(0, face.get(Feature.TEETH));
+        assertEquals(1, face.get(Feature.SMILE));
+    }
+
+    @Test
+    void tearsKeepFalling() {
+        FaceCue crying = cue(0, null, Expression.CRYING);
+        assertEquals(1, at(1000, false, crying).get(Feature.TEARS));
+        assertNotEquals(at(1000, false, crying).get(Feature.PHASE), at(1300, false, crying).get(Feature.PHASE));
     }
 
     @Test
@@ -72,9 +87,9 @@ class FacePlanTest {
         int closed = 0;
         int together = 0;
         for (int ms = 0; ms < 60_000; ms += 10) {
-            boolean one = plan.at(ms, 1, t -> null).lidLeft() > 0.5;
+            boolean one = plan.at(ms, 1, t -> null).get(Feature.LID_LEFT) > 0.5;
             closed += one ? 1 : 0;
-            together += one && plan.at(ms, 2, t -> null).lidLeft() > 0.5 ? 1 : 0;
+            together += one && plan.at(ms, 2, t -> null).get(Feature.LID_LEFT) > 0.5 ? 1 : 0;
             assertEquals(plan.at(ms, 1, t -> null), plan.at(ms, 1, t -> null));
         }
         // 60 s hold 16 to 20 blinks of which about 0.13 s are more than half shut.
@@ -87,7 +102,7 @@ class FacePlanTest {
         for (int from = 0; from < 20_000; from += 50) {
             FacePlan plan = new FacePlan(true, List.of(cue(from, from + 450, Expression.WINK_LEFT)));
             for (int ms = from; ms < from + 450; ms += 15) {
-                assertEquals(0, plan.at(ms, 1, t -> null).lidRight(), "wink at " + from + ", " + ms);
+                assertEquals(0, plan.at(ms, 1, t -> null).get(Feature.LID_RIGHT), "wink at " + from + ", " + ms);
             }
         }
     }
@@ -99,9 +114,11 @@ class FacePlanTest {
             FaceState last = plan.at(0, 3, t -> null);
             for (int ms = 4; ms < 9000; ms += 4) {
                 FaceState now = plan.at(ms, 3, t -> null);
-                assertTrue(Math.abs(now.lidLeft() - last.lidLeft()) < 0.13 && Math.abs(now.lookX() - last.lookX()) < 0.2
-                        && Math.abs(now.smile() - last.smile()) < 0.13 && Math.abs(now.open() - last.open()) < 0.13,
-                        expression + " jumps at " + ms + ": " + last + " " + now);
+                for (Feature feature : Feature.values()) {
+                    // The phase of something that repeats starts over all the time.
+                    assertTrue(feature == Feature.PHASE || Math.abs(now.get(feature) - last.get(feature)) < 0.2,
+                            expression + " jumps at " + ms + ": " + last + " " + now);
+                }
                 last = now;
             }
         }

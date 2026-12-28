@@ -1,9 +1,12 @@
 package io.github.almostfelix.replaymcp.model;
 
+import io.github.almostfelix.replaymcp.model.FaceState.Feature;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -43,7 +46,7 @@ class FacePainterTest {
     }
 
     private static FaceState state(double left, double right, double lookX) {
-        return new FaceState(left, right, 0, 0, lookX, 0, 0, 0, 0, 0, 0, 0);
+        return FaceState.NEUTRAL.with(Feature.LID_LEFT, left).with(Feature.LID_RIGHT, right).with(Feature.LOOK_X, lookX);
     }
 
     @Test
@@ -90,7 +93,7 @@ class FacePainterTest {
         assertEquals(brown, layout.brow());
         assertEquals(7, layout.mouthRow());
         FacePainter painter = new FacePainter(skin, layout);
-        int[] raised = painter.paint(new FaceState(0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0));
+        int[] raised = painter.paint(FaceState.NEUTRAL.with(Feature.BROW, 1).with(Feature.BROW_RAISE, 1));
         assertEquals(SKIN, pixel(painter, raised, 1.5, 4.5));
         assertEquals(brown, pixel(painter, raised, 1.5, 3.8));
     }
@@ -144,6 +147,44 @@ class FacePainterTest {
         }
         assertEquals(SKIN, pixel(painter, face, 2.25, 4.5));
         assertEquals(SKIN, pixel(painter, face, 5.25, 4.5));
+    }
+
+    @Test
+    void aSmileIsCurvedAndAFrownTheOtherWayRound() throws IOException {
+        SkinImage skin = image(eyes(4));
+        FacePainter painter = new FacePainter(skin, FaceLayout.find(skin));
+        int[] smile = painter.paint(FaceState.NEUTRAL.with(Feature.SMILE, 1));
+        assertTrue(mouthRow(painter, smile, 2.4) < mouthRow(painter, smile, 4) - 0.4);
+        int[] frown = painter.paint(FaceState.NEUTRAL.with(Feature.SMILE, -1));
+        assertTrue(mouthRow(painter, frown, 2.8) > mouthRow(painter, frown, 4) + 0.3);
+    }
+
+    /** How far down the middle of the mouth is in a column. */
+    private static double mouthRow(FacePainter painter, int[] face, double x) {
+        double sum = 0;
+        int count = 0;
+        for (double y = 5.03; y < 8; y += 0.0625) {
+            if (pixel(painter, face, x, y) != SKIN) {
+                sum += y;
+                count++;
+            }
+        }
+        assertTrue(count > 0, "no mouth at " + x);
+        return sum / count;
+    }
+
+    @Test
+    void everyMoodLooksDifferentAndStaysOpaque() throws IOException {
+        SkinImage skin = image(eyes(4));
+        FacePainter painter = new FacePainter(skin, FaceLayout.find(skin));
+        Set<Integer> seen = new HashSet<>();
+        for (Expression mood : Expression.values()) {
+            if (mood.part == Expression.Part.MOOD) {
+                int[] face = painter.paint(mood.face);
+                assertTrue(seen.add(Arrays.hashCode(face)), mood.id());
+                assertTrue(Arrays.stream(face).allMatch(c -> c >>> 24 == 255), mood.id());
+            }
+        }
     }
 
     @Test
