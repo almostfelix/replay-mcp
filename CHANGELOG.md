@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+Update both halves together: the mod in `mods/` and the MCP server.
+
+### Added
+- 16 more expressions: grin, happy, smirk, evil, love, shy, kiss, silly, crying, furious, disgusted, scared,
+  scream, hurt, confused and bored.
+
+### Changed
+- Mouths are curved, with lips, teeth and a tongue, instead of being made of bars.
+
 ## [0.2.0] - 2026-12-25
 
 Update both halves together: the mod in `mods/` and the MCP server.
