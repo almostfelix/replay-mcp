@@ -145,9 +145,9 @@ Gives the player, or everyone, the recorded skin back.
 
 ### Faces
 
-The mod can animate the faces of players by repainting the face on their skin while the replay plays:
-eyes, lids and mouth, with eyebrows as blocks in front of it. This needs a skin from `skins.set` with a face
-file next to it, `knight.face.json` for `knight.png`, which says where the eyes and the mouth are
+The mod can animate the faces of players while the replay plays: eyes with lids, raised eyebrows and nose, and a mouth
+that opens into the head, with teeth and a tongue. This needs a skin from `skins.set` with a face
+file next to it, `knight.face.json` for `knight.png`, which says where these go and which colours they have
 (`.claude/skills/make-skin-compatible/SKILL.md` has the format). It is read whenever the skin is put on.
 Mannequins with the name of a player look like that player. Like skins this never changes the recording and is remembered per replay.
 What a face looks like depends only on the replay time, so previews, screenshots and renders agree.

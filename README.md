@@ -85,7 +85,7 @@ recordings you already have, never changes them, and is remembered for each repl
 Players can act with their faces: laugh, be sad, angry, surprised, smug, scared or sleepy, and they can wink, blink, look at the camera or at another player, and talk. Tell Claude who does what and when; between that they blink by themselves. It
 works on existing recordings without any resource pack. Go close: a face is only half a block wide.
 
-A skin needs a small face file next to it that says where its eyes and mouth are, for example
+A skin needs a small face file next to it that says where its eyes and mouth go, for example
 `knight.face.json` for `knight.png`. The skill
 [make-skin-compatible](.claude/skills/make-skin-compatible/SKILL.md) in this repository lets Claude make one
 for any skin that has a face; without it a skin keeps its normal face.
