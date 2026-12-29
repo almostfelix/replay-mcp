@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-29
+
 ### Changed
 - Players close their eyes when they laugh.
 
@@ -96,7 +98,8 @@ First release. Minecraft 26.1–26.1.2, Replay Mod 2.6.28, Fabric Loader ≥ 0.2
   (`max_turn_rate`, default 45°/s).
 - Opening a replay right after game start no longer crashes ("Block models not yet initialized").
 
-[Unreleased]: https://github.com/almostfelix/replay-mcp/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/almostfelix/replay-mcp/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/almostfelix/replay-mcp/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/almostfelix/replay-mcp/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/almostfelix/replay-mcp/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/almostfelix/replay-mcp/compare/v0.2.0...v0.3.0
