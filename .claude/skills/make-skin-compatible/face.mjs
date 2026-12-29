@@ -5,9 +5,10 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { deflateSync, inflateSync } from 'node:zlib';
 
-const EXPRESSIONS = ['neutral', 'laugh', 'sad', 'angry', 'shocked', 'smug', 'scared', 'tired'];
-/** The face is drawn in half skin pixels: 16 x 16 cells. */
-const CELLS = 16;
+const EXPRESSIONS = ['neutral', 'laugh', 'sad', 'angry', 'surprised', 'scared', 'smirk', 'sleepy'];
+/** Texture pixels per skin pixel of the painted face. */
+const FINE = 32;
+const SIZE = 8 * FINE;
 const BACKGROUND = [47, 52, 61];
 
 // --- PNG -----------------------------------------------------------------------------------
@@ -115,391 +116,429 @@ const hex = (c) =>
         .slice(0, 3)
         .map((v) => Math.round(v).toString(16).padStart(2, '0'))
         .join('');
-const shade = (c, f) => c.slice(0, 3).map((v) => Math.min(255, v * f));
+const mix = (a, b, w) => [0, 1, 2].map((i) => Math.min(255, a[i] + (b[i] - a[i]) * w));
+const shade = (c, f) => mix([0, 0, 0], c, f);
 const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /** Every mistake in the face file, in words that say how to correct it. */
-function problems(face, skin) {
+function problems(face) {
     const found = [];
     const known = (object, path, names) => {
-        for (const name of Object.keys(object ?? {}))
+        if (object === null || typeof object !== 'object') {
+            found.push(`${path.slice(0, -1) || 'the file'} must be an object`);
+            return;
+        }
+        for (const name of Object.keys(object))
             if (!names.includes(name)) found.push(`${path}${name} is not a known field`);
     };
-    const box = (value, path, size = 4) => {
+    const box = (value, path, sizes = [4]) => {
         const ok =
             Array.isArray(value) &&
-            value.length >= size &&
-            value.slice(0, 4).every((v) => Number.isFinite(v) && v >= 0 && Number.isInteger(v * 2));
-        if (
-            !ok ||
-            value[2] <= 0 ||
-            value[3] <= 0 ||
-            value[0] + value[2] > 8 ||
-            value[1] + value[3] > 8
-        ) {
-            found.push(
-                `${path} must be [x, y, width, height] inside the 8x8 face, in whole or half pixels`,
-            );
-            return false;
-        }
-        return true;
+            sizes.includes(value.length) &&
+            value.slice(0, 4).every((v) => Number.isFinite(v) && v >= 0) &&
+            value[2] >= 0.1 &&
+            value[3] >= 0.1 &&
+            value[0] + value[2] <= 8 &&
+            value[1] + value[3] <= 8;
+        if (!ok) found.push(`${path} must be [x, y, width, height] inside the 8x8 face`);
+        return ok;
     };
-    const isColour = (value, path, needed) => {
-        if (value === undefined && !needed) return;
+    const isColour = (value, path) => {
         if (typeof value !== 'string' || !/^#[0-9a-f]{6}$/i.test(value))
             found.push(`${path} must be a colour like "#f8c3b5"`);
     };
-    known(face, '', ['version', 'skin', 'eyes', 'brows', 'mouth', 'glasses']);
+    const within = (value, path, least, most) => {
+        if (!(Number.isFinite(value) && value >= least && value <= most))
+            found.push(`${path} must be between ${least} and ${most}`);
+    };
+    const { eyes = {}, mouth = {}, erase = [], nose, glasses } = face;
+    known(face, '', ['version', 'skin', 'erase', 'eyes', 'brows', 'nose', 'mouth', 'glasses']);
     if (face.version !== 1) found.push('version must be 1');
-    isColour(face.skin, 'skin', true);
-    known(face.eyes, 'eyes.', ['right', 'left', 'color', 'white']);
-    isColour(face.eyes?.color, 'eyes.color', true);
-    isColour(face.eyes?.white, 'eyes.white', false);
-    for (const side of ['right', 'left']) {
-        const eye = face.eyes?.[side];
-        known(eye, `eyes.${side}.`, ['box', 'pupil']);
-        const ok = box(eye?.box, `eyes.${side}.box`);
-        if (ok && (side === 'right' ? eye.box[0] + eye.box[2] > 4 : eye.box[0] < 4)) {
-            found.push(
-                `eyes.${side}.box is on the wrong half: right is the player's right, x 0 to 4 in the picture`,
-            );
-        }
-        if (ok && (eye.box[1] < 1 || eye.box[1] + eye.box[3] > 6))
-            found.push(
-                `eyes.${side}.box must stay within rows 1 to 5, to leave room for brows and mouth`,
-            );
-        if (eye?.pupil !== undefined && box(eye.pupil, `eyes.${side}.pupil`) && ok) {
-            const [x, y, w, h] = eye.pupil;
-            const [bx, by, bw, bh] = eye.box;
-            if (x < bx || y < by || x + w > bx + bw || y + h > by + bh)
-                found.push(`eyes.${side}.pupil must be inside the box`);
-            if (!face.eyes.white) found.push('eyes with a pupil need eyes.white');
-        }
-    }
-    known(face.brows, 'brows.', ['color']);
-    isColour(face.brows?.color, 'brows.color', true);
-    known(face.mouth, 'mouth.', ['x', 'y', 'lips', 'inside', 'teeth', 'tongue', 'erase']);
-    for (const name of ['lips', 'inside', 'teeth', 'tongue'])
-        isColour(face.mouth?.[name], `mouth.${name}`, true);
-    const { x = 2, y = 6, erase = [] } = face.mouth ?? {};
-    if (![1.5, 2, 2.5].includes(x))
-        found.push('mouth.x, the left edge of the 4 pixels wide mouth, must be 1.5, 2 or 2.5');
-    if (![5, 5.5, 6].includes(y))
-        found.push('mouth.y, the top row of the mouth, must be 5, 5.5 or 6');
-    if (!Array.isArray(erase)) found.push('mouth.erase must be a list');
+    isColour(face.skin, 'skin');
+    if (!Array.isArray(erase)) found.push('erase must be a list');
     else {
-        erase.forEach((part, i) => {
-            if (box(part, `mouth.erase[${i}]`, 5)) isColour(part[4], `mouth.erase[${i}][4]`, true);
+        erase.forEach((patch, i) => {
+            if (box(patch, `erase[${i}]`, [4, 5]) && patch.length === 5)
+                isColour(patch[4], `erase[${i}][4]`);
         });
     }
-    if (face.glasses !== undefined) {
-        known(face.glasses, 'glasses.', ['top', 'height']);
-        const { top, height } = face.glasses;
-        if (
-            !Number.isInteger(top) ||
-            !Number.isInteger(height) ||
-            top < 2 ||
-            height < 1 ||
-            height > 3 ||
-            top + height > 7
-        ) {
-            found.push(
-                'glasses.top must be 2 or more and glasses.height 1 to 3, ending above row 7',
-            );
-        } else {
-            let solid = 0;
-            for (let row = top; row < top + height; row++)
-                for (let i = 0; i < 8; i++) solid += skin(40 + i, 8 + row)[3] >= 128;
-            if (solid < 4)
-                found.push(
-                    'glasses must be painted on the hat layer; there is nothing in those rows',
-                );
-        }
+    known(eyes, 'eyes.', ['box', 'white', 'iris', 'size', 'hollow', 'lid']);
+    if (box(eyes.box, 'eyes.box')) {
+        const [x, y, w, h] = eyes.box;
+        if (x + w > 4 || y < 1.5 || y + h > 6)
+            found.push('eyes.box is the eye at x 0 to 4, and must be between y 1.5 and 6');
+    }
+    isColour(eyes.lid, 'eyes.lid');
+    if (eyes.hollow !== undefined) {
+        isColour(eyes.hollow, 'eyes.hollow');
+        if (eyes.white ?? eyes.iris ?? eyes.size)
+            found.push("eyes.hollow can't have a white, iris or size");
+    } else {
+        isColour(eyes.white, 'eyes.white');
+        isColour(eyes.iris, 'eyes.iris');
+        within(eyes.size ?? 0.9, 'eyes.size', 0.3, 2);
+    }
+    known(face.brows ?? {}, 'brows.', ['color']);
+    isColour(face.brows?.color, 'brows.color');
+    if (nose !== undefined) {
+        known(nose, 'nose.', ['box', 'color']);
+        box(nose?.box, 'nose.box');
+        isColour(nose?.color, 'nose.color');
+    }
+    known(mouth, 'mouth.', ['y', 'lips', 'inside', 'teeth', 'tongue']);
+    for (const name of ['lips', 'inside', 'teeth', 'tongue'])
+        isColour(mouth[name], `mouth.${name}`);
+    within(mouth.y ?? 6.4, 'mouth.y', 5.5, 7);
+    if (glasses !== undefined) {
+        known(glasses, 'glasses.', ['y', 'color', 'shine']);
+        within(glasses?.y, 'glasses.y', 2, 5);
+        isColour(glasses?.color, 'glasses.color');
+        isColour(glasses?.shine, 'glasses.shine');
     }
     if (found.length) return found;
-    if (distance(colour(face.eyes.color), colour(face.skin)) < 60)
-        found.push('eyes.color is too close to skin: nobody will see the eyes');
-    if (distance(colour(face.mouth.inside), colour(face.skin)) < 60)
-        found.push('mouth.inside is too close to skin: nobody will see the mouth');
+    const skin = colour(face.skin);
+    if (distance(colour(eyes.hollow ?? eyes.iris), eyes.hollow ? skin : colour(eyes.white)) < 60)
+        found.push('nobody will see the eyes: the iris or hollow needs a colour that stands out');
+    if (distance(colour(mouth.lips), skin) < 40)
+        found.push('mouth.lips is too close to skin: nobody will see the mouth');
     return found;
 }
 
-// --- drawing -------------------------------------------------------------------------------
-// This is the reference for how expressions look. Lengths are skin pixels, y grows downwards.
+// --- the face ------------------------------------------------------------------------------
+// The same shapes as FacePainter.java and Expression.java in the mod; change both together. Lengths are
+// skin pixels, y grows downwards, and depths count from the face towards the viewer.
 
-const half = (v) => Math.floor(v * 2 + 0.5) / 2;
+/** Eyes, brows (up, inner end down in degrees; right and left are the player's) and the slip of glasses. */
+const MOODS = {
+    neutral: {},
+    laugh: { low: 0.45, y: -0.35, up: [0.55, 0.55], tilt: [-3, -3] },
+    smirk: { lid: 0.4, low: 0.08, x: 0.5, y: 0.35, up: [-0.3, 0.6], tilt: [9, -7], slip: 0.3 },
+    sad: { lid: 0.2, y: 0.5, up: [0.2, 0.2], tilt: [-19, -19] },
+    angry: { lid: 0.3, low: 0.1, shrink: 0.1, y: 0.15, up: [-0.38, -0.38], tilt: [17, 17] },
+    surprised: { wide: 0.4, shrink: 0.28, up: [0.75, 0.75], tilt: [-5, -5], slip: -0.25 },
+    scared: { wide: 0.3, shrink: 0.45, up: [0.5, 0.5], tilt: [-21, -21], slip: -0.15 },
+    sleepy: { lid: 0.62, y: 0.55, up: [-0.12, -0.12], tilt: [-6, -6], slip: 0.35 },
+};
 
-class Canvas {
-    constructor(skin) {
-        this.cells = [];
-        for (let i = 0; i < CELLS * CELLS; i++)
-            this.cells.push(seen(skin, 8 + ((i % CELLS) >> 1), 8 + (i >> 5)));
-        /** 3D blocks in front of the face. */
-        this.blocks = new Map();
-    }
-    each(x, y, w, h, action) {
-        for (
-            let j = Math.max(0, Math.round(y * 2));
-            j < Math.min(CELLS, Math.round((y + h) * 2));
-            j++
-        ) {
-            for (
-                let i = Math.max(0, Math.round(x * 2));
-                i < Math.min(CELLS, Math.round((x + w) * 2));
-                i++
-            )
-                action(j * CELLS + i);
-        }
-    }
-    fill(x, y, w, h, c) {
-        this.each(x, y, w, h, (at) => (this.cells[at] = c));
-    }
-    block(x, y, w, h, c) {
-        this.each(x, y, w, h, (at) => this.blocks.set(at, c));
-    }
-}
+/** Parts of the opening from the middle of the mouth; teeth from its top, lower teeth and tongue from its bottom. */
+const MOUTHS = {
+    neutral: { parts: [[-1, 0, 2, 0.24]] },
+    sleepy: { parts: [[-0.6, 0.05, 1.2, 0.24]] },
+    smirk: {
+        parts: [
+            [-1.1, 0.12, 1.8, 0.24],
+            [0.7, -0.08, 0.5, 0.24],
+            [1.2, -0.3, 0.24, 0.3],
+        ],
+    },
+    sad: {
+        parts: [
+            [-0.8, 0, 1.6, 0.24],
+            [-1.2, 0.2, 0.45, 0.24],
+            [0.75, 0.2, 0.45, 0.24],
+        ],
+    },
+    laugh: {
+        parts: [
+            [-1.6, -0.7, 3.2, 1.1],
+            [-1.9, -0.7, 3.8, 0.75],
+            [-1.25, -0.7, 2.5, 1.45],
+        ],
+        teeth: [-1.65, 0.17, 3.3, 0.4],
+        tongue: [-1, -0.42, 2, 0.6],
+    },
+    angry: {
+        parts: [
+            [-1.35, -0.45, 2.7, 1.15],
+            [-1.6, 0, 3.2, 0.7],
+        ],
+        teeth: [-1.12, 0.2, 2.24, 0.36],
+        lower: [-1.28, -0.53, 2.56, 0.36],
+    },
+    scared: {
+        parts: [
+            [-1.5, -0.35, 3, 1],
+            [-1.75, 0, 3.5, 0.65],
+        ],
+        teeth: [-1.32, 0.16, 2.64, 0.3],
+        lower: [-1.32, -0.48, 2.64, 0.3],
+        pieces: 6,
+    },
+    surprised: {
+        parts: [[-0.8, -0.55, 1.6, 1.5]],
+        teeth: [-0.6, 0.14, 1.2, 0.3],
+        tongue: [-0.6, -0.38, 1.2, 0.6],
+    },
+};
 
-/** The colour one sees: the hat layer where it is solid, otherwise the layer below. */
-function seen(skin, x, y) {
-    const hat = skin(x + 32, y);
-    return hat[3] >= 128 ? hat : skin(x, y);
-}
-
-/** Where the eyes are: a row higher when the glasses slip down, to look over them. */
-const peek = (face, mood) => (face.glasses && (mood === 'smug' || mood === 'tired') ? 1 : 0);
-
-function drawEyes(canvas, face, mood) {
-    const ink = colour(face.eyes.color);
-    const under = colour(face.skin);
-    for (const side of ['right', 'left']) {
-        const [x, own, w, h] = face.eyes[side].box;
-        canvas.fill(x, own, w, h, under);
-        const y = own - peek(face, mood);
-        const pupil = face.eyes[side].pupil?.map((v, i) => (i === 1 ? v - peek(face, mood) : v));
-        if (mood === 'laugh') {
-            // An arch, at least two pixels wide. Closed eyes don't show the colour of the iris.
-            const lid = pupil ? colour(face.brows.color) : ink;
-            const width = Math.max(2, w);
-            const from = Math.max(0, Math.min(8 - width, x - half((width - w) / 2)));
-            const row = y + half((h - 1) / 2);
-            canvas.fill(from + 0.5, row, width - 1, 0.5, lid);
-            canvas.fill(from, row + 0.5, 0.5, 0.5, lid);
-            canvas.fill(from + width - 0.5, row + 0.5, 0.5, 0.5, lid);
-            continue;
-        }
-        for (let i = 0; i < w; i += 0.5) {
-            const outer = (side === 'right' ? i + 0.25 : w - i - 0.25) / w; // 0 at the temple, 1 at the nose
-            let top = y;
-            let bottom = y + h;
-            if (mood === 'angry') top += half((outer * h) / 2);
-            if (mood === 'sad') top += half(((1 - outer) * h) / 2);
-            if (mood === 'shocked') {
-                top -= 1;
-                if (w > 1) bottom += 0.5;
-            }
-            if (mood === 'smug') top += Math.max(0.5, half(h / 2));
-            if (mood === 'tired') top = bottom - 0.5;
-            if (mood === 'scared' && !pupil) {
-                if (w > 1 && (i < 0.5 || i >= w - 0.5)) continue;
-                if (h > 1) {
-                    top += 0.5;
-                    bottom -= 0.5;
-                }
-            }
-            if (mood === 'scared' && pupil) top -= 0.5;
-            top = Math.min(top, bottom - 0.5);
-            canvas.fill(
-                x + i,
-                top,
-                0.5,
-                bottom - top,
-                !pupil
-                    ? ink
-                    : mood === 'tired'
-                      ? colour(face.brows.color)
-                      : colour(face.eyes.white),
-            );
-            if (!pupil || mood === 'tired') continue;
-            let [px, py, pw, ph] = pupil;
-            if (mood === 'scared') {
-                px += half((pw - 0.5) / 2);
-                pw = ph = 0.5;
-            }
-            if (x + i < px || x + i >= px + pw) continue;
-            const from = Math.max(top, py);
-            const to = Math.min(bottom, py + ph);
-            if (to > from) canvas.fill(x + i, from, 0.5, to - from, ink);
-        }
-    }
-}
-
-/** Glasses act like brows: they bend, jump up or slip down. The face below comes from the inner layer. */
-function drawGlasses(canvas, face, mood, skin) {
-    const { top, height } = face.glasses;
-    canvas.each(
-        0,
-        top,
-        8,
-        height,
-        (at) => (canvas.cells[at] = skin(8 + ((at % CELLS) >> 1), 8 + (at >> 5))),
-    );
-    const move = { shocked: -2, scared: -1, smug: 1, tired: 1 }[mood];
-    if (move === undefined) {
-        // The eyes stay hidden; bent glasses would show slivers of them.
-        for (const side of ['right', 'left'])
-            canvas.fill(...face.eyes[side].box, colour(face.skin));
-    } else drawEyes(canvas, face, mood);
-    return () => {
-        for (let column = 0; column < CELLS; column++) {
-            const outer = Math.min(1, (column < 8 ? column + 0.5 : 15.5 - column) / 6);
-            const bend =
-                {
-                    angry: outer * 2 - 1,
-                    sad: 1 - outer * 2,
-                    laugh: Math.abs(outer - 0.5) * 1.6 - 0.5,
-                }[mood] ?? 0;
-            const x = column >> 1;
-            for (let row = top; row < top + height; row++) {
-                const c = skin(40 + x, 8 + row);
-                if (c[3] >= 128) canvas.fill(column / 2, row + (move ?? half(bend)), 0.5, 1, c);
+/** The painted layers (null is a hole), blocks in front of or behind them, and the hollows behind holes. */
+function buildFace(skin, face, mood) {
+    const layer = (left) =>
+        Array.from({ length: SIZE * SIZE }, (_, i) => {
+            const c = skin(left + Math.floor((i % SIZE) / FINE), 8 + Math.floor(i / SIZE / FINE));
+            return left === 40 && c[3] < 128 ? null : c;
+        });
+    const inner = layer(8);
+    const hat = layer(40);
+    const blocks = [];
+    const hollows = [];
+    const paint = (x, y, w, h, c) => {
+        const [x0, y0, x1, y1] = [x, y, x + w, y + h].map((v) =>
+            Math.max(0, Math.min(SIZE, Math.round(v * FINE))),
+        );
+        for (let j = y0; j < y1; j++) {
+            for (let i = x0; i < x1; i++) {
+                inner[j * SIZE + i] = c;
+                hat[j * SIZE + i] = null;
             }
         }
     };
+    const block = (x, y, w, h, angle, back, front, c) =>
+        blocks.push({ x, y, w, h, angle, back, front, c });
+    const under = colour(face.skin);
+    for (const [x, y, w, h, c] of face.erase ?? []) {
+        if (c) paint(x, y, w, h, colour(c));
+        else {
+            // Skin pixels are never all the same colour.
+            for (let j = Math.floor(y); j < y + h; j++) {
+                for (let i = Math.floor(x); i < x + w; i++) {
+                    const [left, top] = [Math.max(i, x), Math.max(j, y)];
+                    paint(
+                        left,
+                        top,
+                        Math.min(i + 1, x + w) - left,
+                        Math.min(j + 1, y + h) - top,
+                        shade(under, 1 - 0.018 * ((i * 3 + j * 5) % 4)),
+                    );
+                }
+            }
+        }
+    }
+    const bareHat = [...hat];
+    const m = {
+        ...{ lid: 0, low: 0, wide: 0, shrink: 0, x: 0, y: 0, up: [0, 0], tilt: [0, 0], slip: 0 },
+        ...MOODS[mood],
+    };
+    const [ex, ey, ew, eh] = face.eyes.box;
+    for (const right of face.glasses ? [] : [true, false]) {
+        const h = eh * (1 + m.wide);
+        let x = right ? ex : 8 - ex - ew;
+        let y = ey - 0.6 * (h - eh);
+        const up = h * m.lid;
+        const low = Math.min(h - up, h * m.low);
+        if (face.eyes.hollow) {
+            x += 0.25 * m.x;
+            y += 0.2 * m.y;
+        } else {
+            const iris = Math.min(ew, face.eyes.size ?? 0.9) * (1 - m.shrink);
+            const middle = x + ew / 2 + 0.5 * m.x * (ew - iris) + (right ? 0.1 : -0.1);
+            const ix = Math.min(Math.max(middle - iris / 2, x), x + ew - iris);
+            const iy = Math.max(y, Math.min(y + h / 2 + 0.35 * m.y - iris / 2, y + h - 0.9 * iris));
+            paint(x, y, ew, h, colour(face.eyes.white));
+            paint(ix, iy, iris, Math.min(iris, y + h - iy), colour(face.eyes.iris));
+        }
+        const lid = colour(face.eyes.lid);
+        if (up) {
+            paint(x, y, ew, up, mix(under, lid, 0.5));
+            paint(x, y + up - 0.14, ew, 0.14, shade(lid, 0.85));
+        }
+        if (low) {
+            paint(x, y + h - low, ew, low, under);
+            paint(x, y + h - low, ew, Math.min(low, 0.12), lid);
+        }
+        if (face.eyes.hollow) {
+            const seen = h - up - low;
+            paint(x, y + up, ew, seen, null);
+            hollows.push({
+                x: x - 0.04,
+                y: y + up - 0.04,
+                w: ew + 0.08,
+                h: seen + 0.08,
+                depth: 0.45,
+                walls: shade(under, 0.75),
+                end: colour(face.eyes.hollow),
+            });
+        }
+    }
+    if (face.glasses) {
+        const y = face.glasses.y + m.slip;
+        const [c, shine] = [face.glasses.color, face.glasses.shine].map(colour);
+        for (const x of [1.525, 6.475]) {
+            block(x, y + 0.78, 3.05, 1.55, 0, 0, 0.75, c);
+            block(x - 0.875, y + 0.45, 0.8, 0.4, 0, 0.7, 0.78, shine);
+        }
+        block(4, y + 0.25, 2, 0.45, 0, 0, 0.65, c);
+    }
+    if (face.nose) {
+        const [x, y, w, h] = face.nose.box;
+        block(x + w / 2, y + h / 2, w, h, 0, 0, 0.2, colour(face.nose.color));
+    }
+    drawMouth(face, mood, paint, block, hollows);
+    for (const side of [0, 1]) {
+        const x = side ? 8 - ex - ew / 2 : ex + ew / 2;
+        const y = face.glasses
+            ? face.glasses.y - 0.3 - 0.7 * m.up[side]
+            : ey - 0.42 - m.up[side] - 0.6 * eh * m.wide;
+        const w = ew + 0.25;
+        let covered = false;
+        for (let i = x - w / 2; i <= x + w / 2; i += 0.25) {
+            for (let j = ey - 0.92; j <= ey + 0.08; j += 0.25) {
+                const at = Math.floor(j * FINE) * SIZE + Math.floor(i * FINE);
+                covered ||= i >= 0 && i < 8 && j >= 0 && bareHat[at] !== null;
+            }
+        }
+        const base = face.glasses ? 0.7 : covered ? 0.62 : 0.1;
+        block(
+            x,
+            Math.max(0.3, y),
+            w,
+            0.42,
+            side ? -m.tilt[1] : m.tilt[0],
+            base - 0.3,
+            base + 0.12,
+            colour(face.brows.color),
+        );
+    }
+    return { inner, hat, blocks, hollows };
 }
 
-function drawMouth(canvas, face, mood) {
-    const { x = 2, y = 6, erase = [] } = face.mouth;
+function drawMouth(face, mood, paint, block, hollows) {
+    const { y = 6.4 } = face.mouth;
     const [lips, inside, teeth, tongue] = ['lips', 'inside', 'teeth', 'tongue'].map((name) =>
         colour(face.mouth[name]),
     );
-    for (const [ex, ey, ew, eh, c] of erase) canvas.fill(ex, ey, ew, eh, colour(c));
-    const fill = (dx, dy, w, h, c) => canvas.fill(x + dx, y + dy, w, h, c);
-    if (mood === 'laugh') {
-        fill(0, 0, 4, 1.5, inside);
-        fill(-0.5, -0.5, 0.5, 1, inside);
-        fill(4, -0.5, 0.5, 1, inside);
-        fill(0.5, 1.5, 3, 0.5, inside);
-        fill(0.5, 0, 3, 0.5, teeth);
-        fill(1, 1, 2, 0.5, tongue);
-    } else if (mood === 'sad') {
-        fill(1, 0.5, 2, 0.5, lips);
-        fill(0.5, 1, 0.5, 0.5, lips);
-        fill(3, 1, 0.5, 0.5, lips);
-    } else if (mood === 'angry') {
-        fill(0.5, 0, 3, 1.5, inside);
-        fill(0, 0.5, 0.5, 1.5, inside);
-        fill(3.5, 0.5, 0.5, 1.5, inside);
-        fill(1, 0.5, 2, 0.5, teeth);
-    } else if (mood === 'shocked') {
-        fill(1, 0, 2, 2, inside);
-        fill(1.5, 1.5, 1, 0.5, tongue);
-    } else if (mood === 'smug') {
-        fill(1, 0.5, 2.5, 0.5, lips);
-        fill(3.5, 0, 0.5, 0.5, lips);
-    } else if (mood === 'scared') {
-        fill(0, 0, 4, 1.5, inside);
-        for (let i = 0.5; i < 3.5; i++) fill(i, 0.5, 0.5, 0.5, teeth);
-    } else if (mood === 'tired') fill(1, 0.5, 1.5, 0.5, lips);
-}
-
-function drawBrows(canvas, face, mood) {
-    const c = colour(face.brows.color);
-    for (const side of ['right', 'left']) {
-        const [x, own, w, h] = face.eyes[side].box;
-        const y = own - peek(face, mood);
-        // Low brows would cover eyes that are only one pixel high.
-        const low = h > 1 ? 0.5 : 0;
-        const width = Math.max(2, w);
-        const from = side === 'right' ? x : x + w - width;
-        for (let i = 0; i < width; i += 0.5) {
-            const outer = (side === 'right' ? i + 0.25 : width - i - 0.25) / width;
-            let drop = 0;
-            if (mood === 'angry') drop = half(outer * 2 - 1) + low;
-            if (mood === 'sad') drop = half((0.5 - outer) * 1.6);
-            if (mood === 'scared') drop = half((0.5 - outer) * 1.6) - 0.5;
-            if (mood === 'shocked') drop = -1;
-            if (mood === 'laugh') drop = -0.5;
-            if (mood === 'smug') drop = side === 'right' ? low : -1;
-            if (mood === 'tired') drop = low * 2;
-            canvas.block(from + i, Math.max(0, y - 1 + drop), 0.5, 1, c);
-        }
+    const shape = MOUTHS[mood];
+    const parts = shape.parts.map(([px, py, w, h]) => [4 + px, y + py, w, h]);
+    for (const part of parts) paint(...part, shape.teeth ? null : lips);
+    if (!shape.teeth) return;
+    const [top, bottom] = [
+        Math.min(...parts.map((p) => p[1])),
+        Math.max(...parts.map((p) => p[1] + p[3])),
+    ];
+    const x0 = Math.max(0.1, Math.min(...parts.map((p) => p[0])) - 0.6);
+    const x1 = Math.min(7.9, Math.max(...parts.map((p) => p[0] + p[2])) + 0.6);
+    hollows.push({
+        x: x0,
+        y: top - 0.6,
+        w: x1 - x0,
+        h: Math.min(7.9, bottom + 0.6) - top + 0.6,
+        depth: 1.6,
+        walls: shade(inside, 0.55),
+        end: shade(inside, 0.45),
+    });
+    const row = ([x, , width, h], from, c) => {
+        const count = shape.pieces ?? 1;
+        const w = width / count;
+        for (let i = 0; i < count; i++)
+            block(
+                4 + x + (i + 0.5) * w,
+                from + h / 2,
+                count === 1 ? w : w - 0.04,
+                h,
+                0,
+                -0.8,
+                -0.3,
+                c,
+            );
+    };
+    row(shape.teeth, top + shape.teeth[1], shade(teeth, 0.9));
+    if (shape.lower) row(shape.lower, bottom + shape.lower[1], shade(teeth, 0.84));
+    if (shape.tongue) {
+        const [x, dy, w, h] = shape.tongue;
+        block(4 + x + w / 2, bottom + dy + h / 2, w, h, 0, -1.5, -0.55, shade(tongue, 0.85));
     }
-}
-
-function drawFace(skin, face, mood) {
-    const canvas = new Canvas(skin);
-    if (mood === 'neutral') return canvas; // exactly the skin
-    let putOn = () => {};
-    if (face.glasses) putOn = drawGlasses(canvas, face, mood, skin);
-    else drawEyes(canvas, face, mood);
-    putOn();
-    drawMouth(canvas, face, mood);
-    drawBrows(canvas, face, mood);
-    return canvas;
 }
 
 // --- the 3D head ---------------------------------------------------------------------------
 
 const YAW = (22 * Math.PI) / 180;
-const PITCH = (12 * Math.PI) / 180;
+const PITCH = (8 * Math.PI) / 180;
 
-function drawHead(sheet, left, top, size, skin, canvas) {
-    const unit = size / 11.2;
+/** Draws with a depth buffer: x and y as on the face, z towards the viewer with the front of the head at 4. */
+function drawHead(size, skin, face) {
+    const rgb = new Float32Array(size * size * 3).map((_, i) => BACKGROUND[i % 3]);
+    const depths = new Float32Array(size * size).fill(-Infinity);
+    const unit = size / 12.4;
     const project = ([x, y, z]) => {
-        const depth = -(x - 4) * Math.sin(YAW) + z * Math.cos(YAW);
+        const side = (x - 4) * Math.cos(YAW) + z * Math.sin(YAW);
+        const near = -(x - 4) * Math.sin(YAW) + z * Math.cos(YAW);
         return [
-            left + size / 2 + ((x - 4) * Math.cos(YAW) + z * Math.sin(YAW)) * unit,
-            top + size / 2 + ((y - 4) * Math.cos(PITCH) + depth * Math.sin(PITCH)) * unit,
+            size / 2 + side * unit,
+            size / 2 + ((y - 4) * Math.cos(PITCH) + near * Math.sin(PITCH)) * unit,
+            near * Math.cos(PITCH) - (y - 4) * Math.sin(PITCH),
         ];
     };
-    /** A parallelogram from a corner and its two neighbours. */
-    const quad = (corner, a, b, c) => {
-        const [ox, oy] = project(corner);
-        const [ax, ay] = project(a).map((v, i) => v - [ox, oy][i]);
-        const [bx, by] = project(b).map((v, i) => v - [ox, oy][i]);
+    /** A parallelogram from a corner and its two neighbours; colours(u, v) may give null for a hole. */
+    const quad = (corner, a, b, light, colours) => {
+        const [o, p, q] = [corner, a, b].map(project);
+        const [ax, ay, az] = p.map((v, i) => v - o[i]);
+        const [bx, by, bz] = q.map((v, i) => v - o[i]);
         const area = ax * by - ay * bx;
+        if (Math.abs(area) < 1e-6) return;
         const xs = [0, ax, bx, ax + bx];
         const ys = [0, ay, by, ay + by];
-        for (let y = Math.floor(oy + Math.min(...ys)); y <= oy + Math.max(...ys); y++) {
-            for (let x = Math.floor(ox + Math.min(...xs)); x <= ox + Math.max(...xs); x++) {
-                const [dx, dy] = [x + 0.5 - ox, y + 0.5 - oy];
+        const [left, right] = [Math.min(...xs), Math.max(...xs)].map((v) => Math.floor(o[0] + v));
+        const [top, bottom] = [Math.min(...ys), Math.max(...ys)].map((v) => Math.floor(o[1] + v));
+        for (let y = Math.max(0, top); y <= Math.min(size - 1, bottom); y++) {
+            for (let x = Math.max(0, left); x <= Math.min(size - 1, right); x++) {
+                const [dx, dy] = [x + 0.5 - o[0], y + 0.5 - o[1]];
                 const u = (dx * by - dy * bx) / area;
                 const v = (ax * dy - ay * dx) / area;
-                // A hair larger than it is, or the seams would show the background.
-                if (u >= -0.01 && u <= 1.01 && v >= -0.01 && v <= 1.01)
-                    sheet.rgb.set(c.slice(0, 3), (y * sheet.width + x) * 3);
+                if (u < 0 || u >= 1 || v < 0 || v >= 1) continue;
+                const depth = o[2] + u * az + v * bz;
+                const at = y * size + x;
+                const c = depth > depths[at] ? colours(u, v) : null;
+                if (!c) continue;
+                depths[at] = depth;
+                rgb.set(shade(c, light), at * 3);
             }
         }
     };
-    for (let v = 0; v < 8; v++) {
-        for (let u = 0; u < 8; u++) {
-            quad(
-                [0, v, u - 4],
-                [0, v, u - 3],
-                [0, v + 1, u - 4],
-                shade(seen(skin, u, 8 + v), 0.62),
-            );
-            quad([u, 0, v - 4], [u + 1, 0, v - 4], [u, 0, v - 3], seen(skin, 8 + u, v));
-        }
-    }
-    canvas.cells.forEach((c, at) => {
-        const x = (at % CELLS) / 2;
-        const y = (at >> 4) / 2;
-        quad(
-            [x, y, 4],
-            [x + 0.5, y, 4],
-            [x, y + 0.5, 4],
-            shade(c, canvas.blocks.has(at - CELLS) ? 0.66 : 0.92),
+    /** One of the two layers of the head; the sides that can't be seen are left out. */
+    const cube = (left, more, front) => {
+        const [a, b] = [-more, 8 + more];
+        const pixel = (u, v) => {
+            const c = skin(left + Math.floor(u * 8), Math.floor(v * 8));
+            return c[3] < 128 ? null : c;
+        };
+        quad([a, a, -4 - more], [a, a, 4 + more], [a, b, -4 - more], 0.68, (u, v) =>
+            pixel(u, v + 1),
         );
-    });
-    // From the far corner to the near one, so that nearer blocks cover the others.
-    for (const [at, c] of [...canvas.blocks].sort(([a], [b]) => b - a)) {
-        const x = (at % CELLS) / 2;
-        const y = (at >> 4) / 2;
-        quad([x, y, 4], [x, y, 4.5], [x, y + 0.5, 4], shade(c, 0.6));
-        quad([x, y, 4], [x + 0.5, y, 4], [x, y, 4.5], shade(c, 1.35));
-        quad([x, y, 4.5], [x + 0.5, y, 4.5], [x, y + 0.5, 4.5], c);
+        quad([a, a, -4 - more], [b, a, -4 - more], [a, a, 4 + more], 1.05, (u, v) =>
+            pixel(u + 1, v),
+        );
+        const at = (v) => Math.floor(v * SIZE);
+        quad(
+            [a, a, 4 + more],
+            [b, a, 4 + more],
+            [a, b, 4 + more],
+            0.95,
+            (u, v) => front[at(v) * SIZE + at(u)],
+        );
+    };
+    cube(0, 0, face.inner);
+    cube(32, 0.5, face.hat);
+    for (const { x, y, w, h, angle, back, front, c } of face.blocks) {
+        const [cos, sin] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
+        const corner = (i, j, z) => [
+            x + (i * w * cos - j * h * sin) / 2,
+            y + (i * w * sin + j * h * cos) / 2,
+            4 + z,
+        ];
+        const all = () => c;
+        quad(corner(-1, -1, front), corner(1, -1, front), corner(-1, 1, front), 0.97, all);
+        quad(corner(-1, -1, back), corner(1, -1, back), corner(-1, -1, front), 1.25, all);
+        quad(corner(-1, 1, back), corner(1, 1, back), corner(-1, 1, front), 0.55, all);
+        quad(corner(-1, -1, back), corner(-1, -1, front), corner(-1, 1, back), 0.7, all);
+        quad(corner(1, -1, back), corner(1, -1, front), corner(1, 1, back), 0.7, all);
     }
+    for (const { x, y, w, h, depth, walls, end } of face.hollows) {
+        const [front, back] = [3.99, 4 - depth];
+        quad([x, y, back], [x + w, y, back], [x, y + h, back], 1, () => end);
+        quad([x, y + h, back], [x + w, y + h, back], [x, y + h, front], 1.1, () => walls);
+        quad([x + w, y, back], [x + w, y, front], [x + w, y + h, back], 0.9, () => walls);
+    }
+    return rgb;
 }
 
 // --- commands ------------------------------------------------------------------------------
@@ -526,24 +565,28 @@ function preview(file, out) {
     const skin = readPng(file);
     const faceFile = file.replace(/\.png$/i, '') + '.face.json';
     const face = JSON.parse(readFileSync(faceFile, 'utf8'));
-    const found = problems(face, skin);
+    const found = problems(face);
     if (found.length) throw new Error(`${faceFile} needs corrections:\n- ${found.join('\n- ')}`);
     const size = 300;
     const columns = 4;
     const width = size * columns;
     const height = (size * EXPRESSIONS.length) / columns;
-    const sheet = { width, rgb: new Uint8Array(width * height * 3) };
-    for (let i = 0; i < sheet.rgb.length; i++) sheet.rgb[i] = BACKGROUND[i % 3];
-    EXPRESSIONS.forEach((mood, i) =>
-        drawHead(
-            sheet,
-            (i % columns) * size,
-            Math.floor(i / columns) * size,
-            size,
-            skin,
-            drawFace(skin, face, mood),
-        ),
-    );
+    const sheet = { rgb: new Uint8Array(width * height * 3) };
+    EXPRESSIONS.forEach((mood, i) => {
+        // Drawn twice as large, for smooth edges.
+        const head = drawHead(2 * size, skin, buildFace(skin, face, mood));
+        for (let y = 0; y < size; y++) {
+            for (let x = 0; x < size; x++) {
+                const to = (Math.floor(i / columns) * size + y) * width + (i % columns) * size + x;
+                for (let c = 0; c < 3; c++) {
+                    const from = (4 * y * size + 2 * x) * 3 + c;
+                    const below = from + 6 * size;
+                    sheet.rgb[to * 3 + c] =
+                        (head[from] + head[from + 3] + head[below] + head[below + 3]) / 4;
+                }
+            }
+        }
+    });
     writePng(out, width, height, sheet.rgb);
     console.log(
         `${faceFile} is valid. ${out} shows, row by row:\n${EXPRESSIONS.slice(0, 4).join(', ')}\n${EXPRESSIONS.slice(4).join(', ')}`,
