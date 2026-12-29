@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+Update both halves together.
+
+### Changed
+- **Expressions need a face file.** The mod no longer guesses where the eyes are: a skin can make expressions when
+  `<skin>.face.json` lies next to it in `replay_skins/`. Other skins keep their normal face, also in replays with
+  saved expressions.
+- All expressions are redrawn as pixel art in the skin's own colours, with eyebrows that are 3D blocks. `love` no longer
+  has hearts for eyes.
+
+### Added
+- The skill `make-skin-compatible`, with which Claude writes and checks the face file of a skin.
+- `list_skins` says which skins can make expressions.
+- Glasses on the hat layer move with the expression.
+
+### Fixed
+- Mannequins that stand in for a player wear the player's changed skin and expression.
+
 ## [0.3.0] - 2026-12-28
 
 Update both halves together: the mod in `mods/` and the MCP server.

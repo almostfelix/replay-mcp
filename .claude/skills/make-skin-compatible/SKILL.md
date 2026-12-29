@@ -9,9 +9,6 @@ The mod does not guess where a face is. A skin can make expressions when a **fac
 `knight.png` needs `knight.face.json` in the same folder. You write that file by looking at the skin.
 The skin itself stays as it is, except in the cases under "When the skin must change".
 
-The mod itself does not read face files yet (version 0.3.0); until it does, the picture from `preview` is the
-result. Remove this paragraph with the version that reads them.
-
 `face.mjs` in this skill's folder helps. It needs only Node 22 or newer.
 
 ## Steps
@@ -25,7 +22,9 @@ result. Remove this paragraph with the version that reads them.
 4. **Check it:** `node <skill>/face.mjs preview knight.png sheet.png` names mistakes in the file, or draws
    eight expressions on the 3D head. **Look at the picture**, correct the file and repeat until every face
    passes the list under "What to look for". One valid file is not enough: judge the picture.
-5. Show the person the sheet, and tell them if you changed pixels.
+5. Put both files into `replay_skins/` and dress the player with `set_skin`. The face file is read at that
+   moment, so call `set_skin` again after changing it. `list_skins` shows whether the mod accepts it.
+6. Show the person the sheet, and tell them if you changed pixels.
 
 ## The face file
 

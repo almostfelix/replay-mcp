@@ -72,7 +72,7 @@ src/main/java/io/github/almostfelix/replaymcp/
   model/            plain records and pure logic (timeline, validation, names, ...)
   config/           config/replaymcp.json
   adapter/          the only package that touches Replay Mod and Minecraft classes
-  mixin/            hook that lets players wear another skin and make faces
+  mixin/            hooks that let players and their stand-ins wear another skin and make faces
 src/gametest/       fixture recorder (client game test) and the HTTP self test
 src/test/           unit tests
 ```
