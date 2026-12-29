@@ -21,8 +21,6 @@ public final class FacePainter {
     /** The face is this many half pixels wide and high. */
     private static final int CELLS = 2 * FACE;
     private static final int CLEAR = 0;
-    private static final int TEAR = 0xff6fa8d8;
-    private static final int BLUSH = 0xffd9606c;
     /** How far the brows stand out, in skin pixels. */
     private static final double DEPTH = 0.5;
 
@@ -97,11 +95,6 @@ public final class FacePainter {
         inner = new Integer[CELLS * CELLS];
         hat = new Integer[CELLS * CELLS];
         brows = new ArrayList<>();
-        if (s.get(Feature.BLUSH) > 0.3) {
-            cheeks(map.right().box(), 0);
-            cheeks(map.left().box(), 1);
-            finish();
-        }
         if (map.glasses() != null) {
             glasses(s, map.glasses());
         } else {
@@ -109,11 +102,6 @@ public final class FacePainter {
         }
         mouth(s);
         finish();
-        if (s.get(Feature.TEARS) > 0.3) {
-            tears(s, map.right().box(), 0);
-            tears(s, map.left().box(), 0.45);
-            finish();
-        }
         if (s.get(Feature.BROW) > 0.3) {
             brow(s, map.right().box(), true);
             brow(s, map.left().box(), false);
@@ -152,8 +140,8 @@ public final class FacePainter {
     /** @param up how much higher than on the skin the eyes are, to look over glasses */
     private void eyes(FaceState s, double up) {
         boolean moved = up != 0;
-        for (Feature feature : new Feature[]{Feature.LID_LEFT, Feature.LID_RIGHT, Feature.SQUINT, Feature.WIDE, Feature.LOOK_X,
-                Feature.LOOK_Y, Feature.ARCHES, Feature.SCRUNCH, Feature.SHRINK, Feature.BROW_TILT}) {
+        for (Feature feature : new Feature[]{Feature.LID_LEFT, Feature.LID_RIGHT, Feature.WIDE, Feature.LOOK_X,
+                Feature.LOOK_Y, Feature.ARCHES, Feature.SHRINK, Feature.BROW_TILT}) {
             moved |= Math.abs(s.get(feature)) > 0.1;
         }
         if (moved) {
@@ -172,8 +160,8 @@ public final class FacePainter {
         boolean solid = eye.pupil() == null;
         int lash = solid ? map.eyes() : map.brows();
         clear(x, eye.box().y(), w, h, map.skin());
-        if (s.get(Feature.ARCHES) > 0.5 || s.get(Feature.SCRUNCH) > 0.5) {
-            closedEye(s, eye.box(), y, right, lash);
+        if (s.get(Feature.ARCHES) > 0.5) {
+            arch(eye.box(), y, lash);
             return;
         }
         double lid = s.get(right ? Feature.LID_RIGHT : Feature.LID_LEFT);
@@ -181,7 +169,7 @@ public final class FacePainter {
         double wide = s.get(Feature.WIDE);
         double lookX = s.get(Feature.LOOK_X);
         double lookY = s.get(Feature.LOOK_Y);
-        boolean closed = lid > 0.8 || s.get(Feature.ARCHES) + s.get(Feature.SCRUNCH) > 0.25;
+        boolean closed = lid > 0.8 || s.get(Feature.ARCHES) > 0.25;
         double shiftX = 0;
         double shiftY = 0;
         if (solid) {
@@ -196,9 +184,6 @@ public final class FacePainter {
             double bottom = y + h;
             if (wide > 0.5 && w > 1 && shrink < 0.5) {
                 bottom += 0.5;
-            }
-            if (h > 1) {
-                bottom -= half(0.5 * s.get(Feature.SQUINT));
             }
             if (solid && shrink > 0.5) {
                 if (w > 1 && (i < 0.5 || i >= w - 0.5)) {
@@ -245,23 +230,14 @@ public final class FacePainter {
         }
     }
 
-    /** Eyes that are lines, at least two pixels wide: happy arches or squeezed shut. */
-    private void closedEye(FaceState s, Box box, double y, boolean right, int lash) {
+    /** A happily closed eye, at least two pixels wide. */
+    private void arch(Box box, double y, int lash) {
         double width = Math.max(2, box.width());
         double x = Math.clamp(box.x() - half((width - box.width()) / 2), 0, FACE - width);
         double row = y + half((box.height() - 1) / 2);
-        if (s.get(Feature.ARCHES) > 0.5) {
-            fill(x + 0.5, row, width - 1, 0.5, lash);
-            fill(x, row + 0.5, 0.5, 0.5, lash);
-            fill(x + width - 0.5, row + 0.5, 0.5, 0.5, lash);
-            return;
-        }
-        // Like > and <, with the points at the nose.
-        double outer = right ? x : x + width / 2;
-        double nose = right ? x + width / 2 : x;
-        fill(outer, row - 0.5, width / 2, 0.5, lash);
-        fill(nose, row, width / 2, 0.5, lash);
-        fill(outer, row + 0.5, width / 2, 0.5, lash);
+        fill(x + 0.5, row, width - 1, 0.5, lash);
+        fill(x, row + 0.5, 0.5, 0.5, lash);
+        fill(x + width - 0.5, row + 0.5, 0.5, 0.5, lash);
     }
 
     /** Glasses act like brows: they bend, jump up or slip down. */
@@ -303,19 +279,6 @@ public final class FacePainter {
 
     // --- the rest of the face ------------------------------------------------------------------
 
-    private void cheeks(Box eye, int right) {
-        fill(right == 0 ? 0.5 : 6, eye.y() + eye.height() + 0.5, 1.5, 0.5, mix(map.skin(), BLUSH));
-    }
-
-    /** @param later how far this eye's tears are behind, so that they don't fall together */
-    private void tears(FaceState s, Box eye, double later) {
-        double x = half(eye.x() + eye.width() / 2 - 0.25);
-        double from = eye.y() + eye.height();
-        fill(x, from, 0.5, 0.5, TEAR);
-        double phase = (s.get(Feature.PHASE) + later) % 1;
-        fill(x, half(from + phase * (FACE - from)), 0.5, 1, TEAR);
-    }
-
     /** Eyebrows come out of the face as blocks. */
     private void brow(FaceState s, Box eye, boolean right) {
         // Low brows would cover eyes that are only one pixel high.
@@ -345,69 +308,43 @@ public final class FacePainter {
         double smile = s.get(Feature.SMILE);
         double smirk = s.get(Feature.SMIRK);
         double open = s.get(Feature.OPEN);
-        double most = Math.max(Math.max(Math.abs(smile), smirk), Math.max(Math.max(s.get(Feature.WAVY), open), s.get(Feature.PRESS)));
-        if (most < 0.15) {
+        if (Math.max(Math.max(Math.abs(smile), smirk), Math.max(Math.max(s.get(Feature.WAVY), open), s.get(Feature.PRESS))) < 0.15) {
             return;
         }
         map.erase().forEach(patch -> clear(patch.box().x(), patch.box().y(), patch.box().width(), patch.box().height(), patch.colour()));
-        boolean teeth = s.get(Feature.TEETH) > 0.5;
         if (open < 0.2) {
-            closedMouth(s);
+            if (smirk > 0.3) {
+                mouth(1, 0.5, 2.5, 0.5, map.lips());
+                mouth(3.5, 0, 0.5, 0.5, map.lips());
+            } else if (smile < -0.3) {
+                mouth(1, 0.5, 2, 0.5, map.lips());
+                mouth(0.5, 1, 0.5, 0.5, map.lips());
+                mouth(3, 1, 0.5, 0.5, map.lips());
+            } else {
+                mouth(1, 0.5, 1.5, 0.5, map.lips());
+            }
         } else if (s.get(Feature.ROUND) > 0.5) {
             if (open > 0.6) {
                 mouth(1, 0, 2, 2, map.inside());
                 mouth(1.5, 1.5, 1, 0.5, map.tongue());
             } else {
-                mouth(1.5, 0.5, 1, 1, open < 0.3 ? map.lips() : map.inside());
-            }
-        } else if (s.get(Feature.WAVY) > 0.5) {
-            mouth(0, 0, 4, 1.5, map.inside());
-            for (double x = 0.5; x < 3.5; x++) {
-                mouth(x, 0.5, 0.5, 0.5, map.teeth());
+                mouth(1.5, 0.5, 1, 1, map.inside());
             }
         } else if (smile > 0.3) {
-            openSmile(open, teeth);
-        } else if (teeth) {
-            mouth(0.5, 0, 3, 1.5, map.inside());
-            mouth(0, 0.5, 0.5, 1.5, map.inside());
-            mouth(3.5, 0.5, 0.5, 1.5, map.inside());
-            mouth(1, 0.5, 2, 0.5, map.teeth());
-        } else if (smile < -0.3) {
-            mouth(1, 0, 2, 0.5, map.inside());
-            mouth(0.5, 0.5, 3, open > 0.4 ? 1 : 0.5, map.inside());
+            laugh(open);
+        } else if (s.get(Feature.TEETH) > 0.5) {
+            clenched(s.get(Feature.WAVY) > 0.5);
         } else if (open < 0.45) {
             mouth(1, 0.5, 2, 0.5, map.inside());
         } else if (open < 0.8) {
             mouth(1, 0, 2, 1, map.inside());
         } else {
-            mouth(0.5, 0, 3, open > 1 ? 2 : 1.5, map.inside());
-            mouth(1, open > 1 ? 1.5 : 1, 2, 0.5, map.tongue());
-        }
-        if (s.get(Feature.TONGUE) > 0.5) {
-            mouth(1.5, 1, 1, 1, map.tongue());
+            mouth(0.5, 0, 3, 1.5, map.inside());
+            mouth(1, 1, 2, 0.5, map.tongue());
         }
     }
 
-    private void closedMouth(FaceState s) {
-        double smile = s.get(Feature.SMILE);
-        if (s.get(Feature.SMIRK) > 0.3) {
-            mouth(1, 0.5, 2.5, 0.5, map.lips());
-            mouth(3.5, 0, 0.5, 0.5, map.lips());
-        } else if (s.get(Feature.WAVY) > 0.3) {
-            for (int i = 0; i < 6; i++) {
-                mouth(0.5 + 0.5 * i, i % 2 == 0 ? 0.5 : 1, 0.5, 0.5, map.lips());
-            }
-        } else if (Math.abs(smile) > 0.3) {
-            boolean up = smile > 0;
-            mouth(up ? 0.5 : 1, 0.5, up ? 3 : 2, 0.5, map.lips());
-            mouth(up ? 0 : 0.5, up ? 0 : 1, 0.5, 0.5, map.lips());
-            mouth(up ? 3.5 : 3, up ? 0 : 1, 0.5, 0.5, map.lips());
-        } else {
-            mouth(1, 0.5, s.get(Feature.PRESS) > 0.5 ? 2 : 1.5, 0.5, map.lips());
-        }
-    }
-
-    private void openSmile(double open, boolean teeth) {
+    private void laugh(double open) {
         mouth(-0.5, -0.5, 0.5, 1, map.inside());
         mouth(4, -0.5, 0.5, 1, map.inside());
         if (open < 0.6) {
@@ -418,7 +355,22 @@ public final class FacePainter {
             mouth(0.5, 1.5, 3, 0.5, map.inside());
             mouth(1, 1, 2, 0.5, map.tongue());
         }
-        mouth(0.5, 0, 3, teeth ? 1 : 0.5, map.teeth());
+        mouth(0.5, 0, 3, 0.5, map.teeth());
+    }
+
+    /** @param chattering from fear, not anger */
+    private void clenched(boolean chattering) {
+        if (chattering) {
+            mouth(0, 0, 4, 1.5, map.inside());
+            for (double x = 0.5; x < 3.5; x++) {
+                mouth(x, 0.5, 0.5, 0.5, map.teeth());
+            }
+            return;
+        }
+        mouth(0.5, 0, 3, 1.5, map.inside());
+        mouth(0, 0.5, 0.5, 1.5, map.inside());
+        mouth(3.5, 0.5, 0.5, 1.5, map.inside());
+        mouth(1, 0.5, 2, 0.5, map.teeth());
     }
 
     // --- tools -------------------------------------------------------------------------------
@@ -482,9 +434,5 @@ public final class FacePainter {
                 action.accept(row * CELLS + column);
             }
         }
-    }
-
-    private static int mix(int a, int b) {
-        return 0xff000000 | ((a & 0xfefefe) >> 1) + ((b & 0xfefefe) >> 1);
     }
 }

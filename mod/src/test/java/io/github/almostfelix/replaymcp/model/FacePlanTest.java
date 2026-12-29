@@ -12,6 +12,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FacePlanTest {
@@ -34,7 +35,7 @@ class FacePlanTest {
 
     @Test
     void theLatestMoodWinsAndGivesWayAgain() {
-        FaceCue smile = cue(0, null, Expression.SMILE);
+        FaceCue smile = cue(0, null, Expression.LAUGH);
         FaceCue sad = cue(1000, 2000, Expression.SAD);
         assertEquals(1, at(900, false, sad, smile).get(Feature.SMILE));
         assertEquals(-0.9, at(1500, false, sad, smile).get(Feature.SMILE), 0.01);
@@ -43,7 +44,7 @@ class FacePlanTest {
 
     @Test
     void partsCombine() {
-        FaceState face = at(700, false, cue(0, null, Expression.SMILE), cue(0, null, Expression.CLOSED),
+        FaceState face = at(700, false, cue(0, null, Expression.LAUGH), cue(0, null, Expression.CLOSED),
                 new FaceCue(0, null, Expression.LOOK, 0.5, -1, 1, null));
         assertEquals(1, face.get(Feature.SMILE));
         assertEquals(1, face.get(Feature.LID_RIGHT));
@@ -69,16 +70,16 @@ class FacePlanTest {
 
     @Test
     void talkingUnclenchesTheTeeth() {
-        FaceState face = at(1000, false, cue(0, null, Expression.GRIN), cue(0, 3000, Expression.TALK));
+        FaceState face = at(1000, false, cue(0, null, Expression.LAUGH), cue(0, 3000, Expression.TALK));
         assertEquals(0, face.get(Feature.TEETH));
         assertEquals(1, face.get(Feature.SMILE));
     }
 
     @Test
-    void tearsKeepFalling() {
-        FaceCue crying = cue(0, null, Expression.CRYING);
-        assertEquals(1, at(1000, false, crying).get(Feature.TEARS));
-        assertNotEquals(at(1000, false, crying).get(Feature.PHASE), at(1300, false, crying).get(Feature.PHASE));
+    void formerMoodsShowTheClosestOne() {
+        assertEquals(Expression.SAD, Expression.byId("crying"));
+        assertEquals(Expression.LAUGH, Expression.byId("smile"));
+        assertNull(Expression.byId("dance"));
     }
 
     @Test
@@ -116,7 +117,7 @@ class FacePlanTest {
                 FaceState now = plan.at(ms, 3, t -> null);
                 for (Feature feature : Feature.values()) {
                     // The phase of something that repeats starts over all the time.
-                    assertTrue(feature == Feature.PHASE || Math.abs(now.get(feature) - last.get(feature)) < 0.2,
+                    assertTrue(Math.abs(now.get(feature) - last.get(feature)) < 0.2,
                             expression + " jumps at " + ms + ": " + last + " " + now);
                 }
                 last = now;
@@ -126,8 +127,8 @@ class FacePlanTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"{}", "{'cues':{}}", "{'cues':[1]}", "{'cues':[{'fromMs':1,'expression':'dance'}]}",
-            "{'cues':[{'expression':'smile'}]}", "{'cues':[{'fromMs':-1,'expression':'smile'}]}",
-            "{'cues':[{'fromMs':2,'toMs':2,'expression':'smile'}]}", "{'cues':[{'fromMs':2,'expression':'smile','strength':2}]}",
+            "{'cues':[{'expression':'laugh'}]}", "{'cues':[{'fromMs':-1,'expression':'laugh'}]}",
+            "{'cues':[{'fromMs':2,'toMs':2,'expression':'laugh'}]}", "{'cues':[{'fromMs':2,'expression':'laugh','strength':2}]}",
             "{'cues':[{'fromMs':2,'expression':'look','lookX':-3}]}", "{'cues':[],'idle':'yes'}"})
     void rejectsNonsense(String json) {
         assertThrows(IllegalArgumentException.class, () -> FacePlan.fromJson(JsonParser.parseString(json).getAsJsonObject()));
@@ -135,7 +136,7 @@ class FacePlanTest {
 
     @Test
     void readsWhatItWrites() {
-        FacePlan plan = new FacePlan(false, List.of(cue(0, null, Expression.SMILE), cue(5, 9, Expression.WINK_RIGHT),
+        FacePlan plan = new FacePlan(false, List.of(cue(0, null, Expression.LAUGH), cue(5, 9, Expression.WINK_RIGHT),
                 new FaceCue(10, 20, Expression.LOOK, 0.5, 0, 0, FaceCue.CAMERA)));
         assertEquals(plan, FacePlan.fromJson(plan.toJson()));
         assertNotEquals(plan, new FacePlan(true, plan.cues()));

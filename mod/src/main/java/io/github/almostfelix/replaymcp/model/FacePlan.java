@@ -35,7 +35,6 @@ public record FacePlan(boolean idle, List<FaceCue> cues) {
     private static final int LID_REST = 300;
     private static final int GLANCE_SLOT = 6500;
     private static final int SYLLABLE = 165;
-    private static final double TEAR = 1100;
 
     public FacePlan {
         cues = cues.stream().sorted(Comparator.comparingInt(FaceCue::fromMs)).toList();
@@ -113,18 +112,13 @@ public record FacePlan(boolean idle, List<FaceCue> cues) {
                     if (w > 0) {
                         double[] mouth = syllable(ms - cue.fromMs(), seed);
                         double open = Math.max(mouth[0], 0.3 * face.get(Feature.OPEN)) * cue.strength();
-                        face = face.towards(Feature.OPEN, open, w).towards(Feature.ROUND, mouth[1], w)
-                                .towards(Feature.TEETH, 0, w).towards(Feature.TONGUE, 0, w);
+                        face = face.towards(Feature.OPEN, open, w).towards(Feature.ROUND, mouth[1], w).towards(Feature.TEETH, 0, w);
                     }
                 }
                 case BLINK, CLOSED, WINK_LEFT, WINK_RIGHT -> {
                     double w = weight(cue, ms, LID_DOWN, LID_UP) * cue.strength();
                     left = cue.expression() == Expression.WINK_RIGHT ? left : Math.max(left, w);
                     right = cue.expression() == Expression.WINK_LEFT ? right : Math.max(right, w);
-                    if (cue.expression() == Expression.WINK_LEFT || cue.expression() == Expression.WINK_RIGHT) {
-                        // A wink pulls the mouth along a little.
-                        face = face.towards(face.atLeast(Feature.SQUINT, 0.25).atLeast(Feature.SMILE, 0.6), w);
-                    }
                 }
                 default -> {
                 }
@@ -156,7 +150,6 @@ public record FacePlan(boolean idle, List<FaceCue> cues) {
             }
             case LAUGH -> face.with(Feature.OPEN, face.get(Feature.OPEN) * (1 - 0.3 * w * (0.5 - 0.5 * Math.cos(ms / 45))));
             case SCARED -> face.with(Feature.LOOK_X, face.get(Feature.LOOK_X) + 0.12 * w * Math.sin(ms / 28));
-            case CRYING -> face.with(Feature.PHASE, ms / TEAR % 1);
             default -> face;
         };
     }

@@ -40,7 +40,7 @@ class LooksTest {
     void remembersFacesNextToSkins() throws IOException {
         Looks looks = new Looks(folder.resolve("looks.json"));
         SkinChoice knight = new SkinChoice("knight", null, null);
-        FacePlan plan = new FacePlan(true, List.of(new FaceCue(10, null, Expression.SMILE, 0.5, 0, 0, null),
+        FacePlan plan = new FacePlan(true, List.of(new FaceCue(10, null, Expression.LAUGH, 0.5, 0, 0, null),
                 new FaceCue(20, 30, Expression.LOOK, 1, 1, -1, null), new FaceCue(40, 50, Expression.LOOK, 1, 0, 0, "Alex")));
         looks.saveSkins("one", Map.of("Steve", knight));
         looks.saveFaces("one", Map.of("Steve", plan));

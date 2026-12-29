@@ -12,8 +12,6 @@ public final class FaceState {
         LID_LEFT,
         /** How far the right eye is closed, 1 is shut. */
         LID_RIGHT,
-        /** How far the lower lids are raised, as in a smile. */
-        SQUINT,
         /** How far the eyes are opened wider than normal. */
         WIDE,
         /** Where the eyes look: 1 to the player's left, -1 to the right. */
@@ -22,8 +20,6 @@ public final class FaceState {
         LOOK_Y,
         /** Eyes closed to happy arches. */
         ARCHES,
-        /** Eyes squeezed shut, like {@code > <}. */
-        SCRUNCH,
         /** Pupils, or eyes of one colour, get small from fear. */
         SHRINK,
         /** Glasses slip down (positive) or jump up, in skin pixels. */
@@ -49,15 +45,7 @@ public final class FaceState {
         /** How narrow and round the mouth is, as in "oh". */
         ROUND,
         /** Clenched teeth in the open mouth. */
-        TEETH,
-        /** Tongue out. */
-        TONGUE,
-        /** Red cheeks. */
-        BLUSH,
-        /** Tears running down. */
-        TEARS,
-        /** Where in its cycle something that repeats is, from 0 to 1: a falling tear. */
-        PHASE
+        TEETH
     }
 
     private static final Feature[] FEATURES = Feature.values();
