@@ -230,6 +230,8 @@ public final class SelfTest implements ClientModInitializer {
         step("eyebrows stand out and stand-ins make the same face", () -> {
             face(name, "{'fromMs':0,'toMs':null,'expression':'angry'}");
             screenshot("08-face-angry", "png", null);
+            face(name, "{'fromMs':0,'toMs':null,'expression':'laugh'}");
+            screenshot("09-face-laugh", "png", null);
             check(Minecraft.getInstance().submit(() -> {
                 ClientMannequin mannequin = new ClientMannequin(Minecraft.getInstance().level, Minecraft.getInstance().playerSkinRenderCache());
                 PlayerSkin plain = mannequin.getSkin();
@@ -442,8 +444,7 @@ public final class SelfTest implements ClientModInitializer {
         }
         ImageIO.write(image, "png", file.toFile());
         Files.writeString(file.resolveSibling("selftest-face.face.json"), """
-                {"version":1,"skin":"#d0a080","eyes":{"right":{"box":[1,4,2,1],"pupil":[2,4,1,1]},
-                "left":{"box":[5,4,2,1],"pupil":[5,4,1,1]},"color":"#203080","white":"#ffffff"},"brows":{"color":"#301808"},
+                {"version":1,"skin":"#d0a080","eyes":{"box":[1,4,2,1],"white":"#ffffff","iris":"#203080","lid":"#b08060"},"brows":{"color":"#301808"},
                 "mouth":{"lips":"#a05050","inside":"#602020","teeth":"#f0f0f0","tongue":"#d06060"}}""");
     }
 
