@@ -12,8 +12,9 @@ Update both halves together.
 - **Expressions need a face file.** The mod no longer guesses where the eyes are: a skin can make expressions when
   `<skin>.face.json` lies next to it in `replay_skins/`. Other skins keep their normal face, also in replays with
   saved expressions.
-- All expressions are redrawn as pixel art in the skin's own colours, with eyebrows that are 3D blocks. `love` no longer
-  has hearts for eyes.
+- All expressions are redrawn as pixel art in the skin's own colours, with eyebrows that are 3D blocks.
+- Fewer moods, each easy to tell apart: neutral, laugh, sad, angry, surprised, smirk, scared and sleepy. Saved replays
+  that use one of the 15 removed moods show the closest of these.
 
 ### Added
 - The skill `make-skin-compatible`, with which Claude writes and checks the face file of a skin.
