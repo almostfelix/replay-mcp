@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Players close their eyes when they laugh.
+
 ## [0.4.1] - 2026-12-29
 
 The mod and the server work as in 0.4.0.
