@@ -6,6 +6,7 @@ import com.replaymod.replay.camera.CameraEntity;
 import io.github.almostfelix.replaymcp.ReplayMcp;
 import io.github.almostfelix.replaymcp.command.ErrorKind;
 import io.github.almostfelix.replaymcp.command.RpcException;
+import io.github.almostfelix.replaymcp.model.FaceMap;
 import io.github.almostfelix.replaymcp.model.Looks;
 import io.github.almostfelix.replaymcp.model.ReplayNames;
 import io.github.almostfelix.replaymcp.model.SkinChoice;
@@ -14,7 +15,6 @@ import io.github.almostfelix.replaymcp.model.SkinImage;
 import io.github.almostfelix.replaymcp.model.SkinsInfo;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.ClientAsset;
 import net.minecraft.resources.Identifier;
@@ -43,7 +43,7 @@ public final class SkinAdapter {
     private static final long ACCOUNT_TIMEOUT_MS = 20_000;
 
     /** What a player wears: the texture and arms, on top of the recorded cape. */
-    private record Worn(ClientAsset.Texture body, PlayerModelType model, Identifier ownTexture) {
+    private record Worn(ClientAsset.Texture body, PlayerModelType model, Identifier ownTexture, FaceMap face) {
     }
 
     /** Client thread only: read while drawing players. */
@@ -63,12 +63,22 @@ public final class SkinAdapter {
         this.looks = looks;
     }
 
-    /** The skin to draw {@code player} with; called by the game for every frame. */
-    public static PlayerSkin worn(AbstractClientPlayer player, PlayerSkin recorded) {
+    /** The face map of the skin drawn from {@code texture}, or {@code null} if it has none. Client thread only. */
+    static FaceMap face(Identifier texture) {
+        for (Worn worn : WORN.values()) {
+            if (texture.equals(worn.ownTexture())) {
+                return worn.face();
+            }
+        }
+        return null;
+    }
+
+    /** The skin to draw the player called {@code name} with; called by the game for every frame. */
+    public static PlayerSkin worn(String name, PlayerSkin recorded) {
         if (WORN.isEmpty()) {
             return recorded;
         }
-        Worn worn = WORN.get(player.getGameProfile().name());
+        Worn worn = WORN.get(name);
         return worn == null ? recorded
                 : new PlayerSkin(worn.body(), recorded.cape(), recorded.elytra(), worn.model(), recorded.secure());
     }
@@ -143,9 +153,16 @@ public final class SkinAdapter {
                 String name = fileName.substring(0, fileName.length() - EXTENSION.length());
                 try {
                     SkinImage image = SkinImage.read(file);
-                    result.add(new SkinFile(name, image.size(), image.slim(), null));
+                    boolean face = false;
+                    String faceProblem = null;
+                    try {
+                        face = FaceMap.read(file) != null;
+                    } catch (IOException e) {
+                        faceProblem = e.getMessage();
+                    }
+                    result.add(new SkinFile(name, image.size(), image.slim(), null, face, faceProblem));
                 } catch (IOException e) {
-                    result.add(new SkinFile(name, 0, false, e.getMessage()));
+                    result.add(new SkinFile(name, 0, false, e.getMessage(), false, null));
                 }
             }
         } catch (IOException e) {
@@ -229,19 +246,32 @@ public final class SkinAdapter {
     // --- loading ---------------------------------------------------------------------------
 
     /** A skin that is ready to be worn: pixels of a file, or an account's texture. */
-    private record Prepared(SkinImage image, ClientAsset.Texture texture, boolean slim) {
+    private record Prepared(SkinImage image, FaceMap face, ClientAsset.Texture texture, boolean slim) {
     }
 
     private Prepared prepare(SkinChoice choice) throws RpcException {
         if (choice.skin() != null) {
-            SkinImage image = readFile(choice.skin());
-            return new Prepared(image, null, choice.slim() == null ? image.slim() : choice.slim());
+            Path file = file(choice.skin());
+            SkinImage image;
+            try {
+                image = SkinImage.read(file);
+            } catch (IOException e) {
+                throw RpcException.invalidArgument("Can't use " + file.getFileName() + ": " + e.getMessage());
+            }
+            FaceMap face = null;
+            try {
+                face = FaceMap.read(file);
+            } catch (IOException e) {
+                // The skin itself is fine; skins.list tells what is wrong with the face.
+                ReplayMcp.LOGGER.warn("No expressions for the skin {}: {}", choice.skin(), e.getMessage());
+            }
+            return new Prepared(image, face, null, choice.slim() == null ? image.slim() : choice.slim());
         }
         PlayerSkin skin = accountSkin(choice.account());
-        return new Prepared(null, skin.body(), choice.slim() == null ? skin.model() == PlayerModelType.SLIM : choice.slim());
+        return new Prepared(null, null, skin.body(), choice.slim() == null ? skin.model() == PlayerModelType.SLIM : choice.slim());
     }
 
-    private SkinImage readFile(String name) throws RpcException {
+    private Path file(String name) throws RpcException {
         String problem = ReplayNames.problem(name);
         if (problem != null) {
             throw RpcException.invalidArgument("skin " + problem);
@@ -251,11 +281,7 @@ public final class SkinAdapter {
             throw RpcException.notFound("No skin \"" + name + "\" in the skins folder")
                     .hint("Put " + name + EXTENSION + " into " + folder() + ", or use skins.list to see what is there.");
         }
-        try {
-            return SkinImage.read(file);
-        } catch (IOException e) {
-            throw RpcException.invalidArgument("Can't use " + name + EXTENSION + ": " + e.getMessage());
-        }
+        return file;
     }
 
     private static PlayerSkin accountSkin(String account) throws RpcException {
@@ -277,7 +303,7 @@ public final class SkinAdapter {
         PlayerModelType model = prepared.slim() ? PlayerModelType.SLIM : PlayerModelType.WIDE;
         Worn worn;
         if (prepared.image() == null) {
-            worn = new Worn(prepared.texture(), model, null);
+            worn = new Worn(prepared.texture(), model, null, null);
         } else {
             Identifier id = Identifier.fromNamespaceAndPath(ReplayMcp.MOD_ID, "skins/" + textures++);
             SkinImage image = prepared.image();
@@ -288,7 +314,7 @@ public final class SkinAdapter {
                 }
             }
             Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, pixels));
-            worn = new Worn(new ClientAsset.ResourceTexture(id, id), model, id);
+            worn = new Worn(new ClientAsset.ResourceTexture(id, id), model, id, prepared.face());
         }
         release(WORN.put(player, worn));
     }

@@ -24,9 +24,11 @@ public final class FaceState {
         ARCHES,
         /** Eyes squeezed shut, like {@code > <}. */
         SCRUNCH,
-        /** Hearts instead of eyes. */
-        HEARTS,
-        /** How visible the eyebrows are; skins rarely have any. */
+        /** Pupils, or eyes of one colour, get small from fear. */
+        SHRINK,
+        /** Glasses slip down (positive) or jump up, in skin pixels. */
+        SLIP,
+        /** How far the eyebrows have come out of the face. */
         BROW,
         /** Eyebrows up (positive) or down. */
         BROW_RAISE,
@@ -54,7 +56,7 @@ public final class FaceState {
         BLUSH,
         /** Tears running down. */
         TEARS,
-        /** Where in its cycle something that repeats is, from 0 to 1: a falling tear, a beating heart. */
+        /** Where in its cycle something that repeats is, from 0 to 1: a falling tear. */
         PHASE
     }
 

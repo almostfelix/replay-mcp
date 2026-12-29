@@ -15,8 +15,9 @@ abstract class AbstractClientPlayerMixin {
     @Inject(method = "getSkin", at = @At("RETURN"), cancellable = true)
     private void replaymcp$changeSkin(CallbackInfoReturnable<PlayerSkin> info) {
         AbstractClientPlayer player = (AbstractClientPlayer) (Object) this;
+        String name = player.getGameProfile().name();
         PlayerSkin recorded = info.getReturnValue();
-        PlayerSkin worn = FaceAdapter.animated(player, SkinAdapter.worn(player, recorded));
+        PlayerSkin worn = FaceAdapter.animated(player, name, SkinAdapter.worn(name, recorded));
         if (worn != recorded) {
             info.setReturnValue(worn);
         }

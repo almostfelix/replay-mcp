@@ -1,232 +1,221 @@
 package io.github.almostfelix.replaymcp.model;
 
+import com.google.gson.JsonParser;
 import io.github.almostfelix.replaymcp.model.FaceState.Feature;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.util.Arrays;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FacePainterTest {
     private static final int SKIN = 0xffd0a080;
     private static final int WHITE = 0xffffffff;
     private static final int BLUE = 0xff203080;
+    private static final int BROW = 0xff301808;
+    private static final int LIPS = 0xffa05050;
+    private static final int INSIDE = 0xff602020;
+    private static final int GLASS = 0xff101010;
+    static final String FACE = """
+            {"version":1,"skin":"#d0a080","eyes":{"right":{"box":[1,4,2,1],"pupil":[2,4,1,1]},
+            "left":{"box":[5,4,2,1],"pupil":[5,4,1,1]},"color":"#203080","white":"#ffffff"},"brows":{"color":"#301808"},
+            "mouth":{"lips":"#a05050","inside":"#602020","teeth":"#f0f0f0","tongue":"#d06060"}}""";
+    private static final String SOLID = FACE.replaceAll(",\"pupil\":\\[[^]]*]", "").replace("[1,4,2,1]", "[1,3,2,2]")
+            .replace("[5,4,2,1]", "[5,3,2,2]");
 
-    /** A skin with a plain face; the eyes are given as {column, row, colour}. */
-    private static int[] skin(int[]... pixels) {
-        int[] skin = new int[64 * 64];
-        Arrays.fill(skin, SKIN);
-        for (int y = 0; y < 16; y++) {
-            Arrays.fill(skin, y * 64 + 32, y * 64 + 64, 0);
-        }
-        for (int[] p : pixels) {
-            skin[(8 + p[1]) * 64 + 8 + p[0]] = p[2];
-        }
-        return skin;
-    }
-
-    private static int[] eyes(int row) {
-        return skin(new int[]{1, row, WHITE}, new int[]{2, row, BLUE}, new int[]{5, row, BLUE}, new int[]{6, row, WHITE});
-    }
-
-    private static SkinImage image(int[] pixels) throws IOException {
-        return SkinImage.fromPixels(64, 64, pixels);
-    }
-
-    private static int pixel(FacePainter painter, int[] face, double x, double y) {
-        return face[(int) (y * painter.scale()) * painter.size() + (int) (x * painter.scale())];
-    }
-
-    private static FaceState state(double left, double right, double lookX) {
-        return FaceState.NEUTRAL.with(Feature.LID_LEFT, left).with(Feature.LID_RIGHT, right).with(Feature.LOOK_X, lookX);
-    }
-
-    @Test
-    void findsEyesInOtherRowsAndShapes() throws IOException {
-        assertEquals(4, FaceLayout.find(image(eyes(4))).eyeTop());
-        assertEquals(5, FaceLayout.find(image(eyes(5))).eyeTop());
-        FaceLayout crossed = FaceLayout.find(image(skin(new int[]{1, 4, BLUE}, new int[]{2, 4, WHITE},
-                new int[]{5, 4, WHITE}, new int[]{6, 4, BLUE})));
-        assertFalse(crossed.irisInner());
-        FaceLayout tall = FaceLayout.find(image(skin(new int[]{1, 3, WHITE}, new int[]{2, 3, BLUE}, new int[]{5, 3, BLUE},
-                new int[]{6, 3, WHITE}, new int[]{1, 4, WHITE}, new int[]{2, 4, BLUE}, new int[]{5, 4, BLUE}, new int[]{6, 4, WHITE})));
-        assertEquals(3, tall.eyeTop());
-        assertEquals(2, tall.eyeHeight());
-        FaceLayout dots = FaceLayout.find(image(skin(new int[]{2, 4, 0xff000000}, new int[]{5, 4, 0xff000000})));
-        assertNotNull(dots);
-        assertEquals(SKIN, dots.white());
-    }
-
-    @Test
-    void doesNotTakeBeardsAndTeethForEyes() throws IOException {
-        // Black dots for eyes, and further down white teeth in a black beard.
-        int[] pixels = skin(new int[]{1, 2, 0xff000000}, new int[]{6, 2, 0xff000000});
-        for (int y = 5; y < 8; y++) {
-            for (int x = 1; x < 7; x++) {
-                pixels[(8 + y) * 64 + 8 + x] = y == 5 && x > 1 && x < 6 ? WHITE : 0xff000000;
+    /** A plain skin of {@code scale} pixels per skin pixel with eyes, and glasses in rows 4 and 5 if wanted. */
+    private static SkinImage skin(int scale, boolean glasses) throws IOException {
+        int width = 64 * scale;
+        int[] pixels = new int[width * width];
+        for (int i = 0; i < pixels.length; i++) {
+            int x = i % width / scale;
+            int y = i / width / scale;
+            int colour = y < 16 && x >= 32 ? 0 : SKIN;
+            if (y == 12 && (x == 9 || x == 14)) {
+                colour = WHITE;
+            } else if (y == 12 && (x == 10 || x == 13)) {
+                colour = BLUE;
+            } else if (glasses && (y == 12 || y == 13) && x >= 40 && x < 48) {
+                colour = GLASS;
             }
+            pixels[i] = colour;
         }
-        FaceLayout layout = FaceLayout.find(image(pixels));
-        assertEquals(2, layout.eyeTop());
-        assertFalse(layout.irisInner());
+        return SkinImage.fromPixels(width, width, pixels);
+    }
+
+    private static FacePainter painter(String face) throws IOException {
+        return new FacePainter(skin(1, face.contains("glasses")), FaceMap.parse(JsonParser.parseString(face)));
+    }
+
+    private static int at(FacePainter painter, int[] area, double x, double y) {
+        return area[(int) (y * painter.scale()) * painter.size() + (int) (x * painter.scale())];
+    }
+
+    private static int[] face(FacePainter painter, FaceState state) {
+        painter.paint(state);
+        return painter.face();
     }
 
     @Test
-    void replacesEyebrowsAndFindsTheMouth() throws IOException {
-        int brown = 0xff482824;
-        int[] pixels = eyes(5);
-        for (int x : new int[]{1, 2, 5, 6}) {
-            pixels[12 * 64 + 8 + x] = brown;
-        }
-        pixels[15 * 64 + 11] = pixels[15 * 64 + 12] = 0xffef9268;
-        SkinImage skin = image(pixels);
-        FaceLayout layout = FaceLayout.find(skin);
-        assertTrue(layout.ownBrows());
-        assertEquals(brown, layout.brow());
-        assertEquals(7, layout.mouthRow());
-        FacePainter painter = new FacePainter(skin, layout);
-        int[] raised = painter.paint(FaceState.NEUTRAL.with(Feature.BROW, 1).with(Feature.BROW_RAISE, 1));
-        assertEquals(SKIN, pixel(painter, raised, 1.5, 4.5));
-        assertEquals(brown, pixel(painter, raised, 1.5, 3.8));
-    }
-
-    @Test
-    void findsNoEyesOnABlankFace() throws IOException {
-        assertNull(FaceLayout.find(image(skin())));
-    }
-
-    @Test
-    void theNeutralFaceIsTheOneOnTheSkinButForTheEyes() throws IOException {
-        SkinImage skin = image(eyes(4));
-        FacePainter painter = new FacePainter(skin, FaceLayout.find(skin));
-        int[] face = painter.paint(FaceState.NEUTRAL);
-        for (int y = 0; y < 8; y++) {
-            for (int x = 0; x < 8; x++) {
-                if (y != 4 || x == 0 || x == 3 || x == 4 || x == 7) {
-                    assertEquals(skin.pixel(8 + x, 8 + y), pixel(painter, face, x + 0.5, y + 0.5));
-                }
+    void neutralIsTheUntouchedSkin() throws IOException {
+        for (int scale : new int[]{1, 2, 3}) {
+            FacePainter painter = new FacePainter(skin(scale, true), FaceMap.parse(JsonParser.parseString(FACE)));
+            painter.paint(FaceState.NEUTRAL);
+            int[] enlarged = painter.enlarged();
+            int width = 64 * painter.scale();
+            for (int i = 0; i < painter.face().length; i++) {
+                int row = (8 * painter.scale() + i / painter.size()) * width + i % painter.size();
+                assertEquals(enlarged[row + 8 * painter.scale()], painter.face()[i]);
+                assertEquals(enlarged[row + 40 * painter.scale()], painter.hat()[i]);
             }
-        }
-        // Nearly neutral looks nearly the same: nothing pops when an expression starts.
-        int[] almost = painter.paint(state(0.0001, 0.0001, 0.0001));
-        for (int i = 0; i < face.length; i++) {
-            assertTrue(FaceLayout.distance(face[i], almost[i]) < 4, "pixel " + i);
+            assertTrue(painter.brows().isEmpty());
+            assertEquals(BROW, enlarged[0], "the brows find their colour in an unused corner");
         }
     }
 
     @Test
-    void theEyesNeverCross() throws IOException {
-        for (int[] pixels : new int[][]{eyes(4), skin(new int[]{1, 4, BLUE}, new int[]{2, 4, WHITE},
-                new int[]{5, 4, WHITE}, new int[]{6, 4, BLUE})}) {
-            SkinImage skin = image(pixels);
-            FacePainter painter = new FacePainter(skin, FaceLayout.find(skin));
-            for (double look = -1; look <= 1; look += 0.125) {
-                int[] face = painter.paint(state(0, 0, look));
-                for (double x = 1.03; x < 3; x += 0.0625) {
-                    assertEquals(pixel(painter, face, x, 4.5), pixel(painter, face, x + 4, 4.5), "looking " + look);
+    void everyFaceIsMadeOfHalfPixelsInTheColoursOfTheFaceFile() throws IOException {
+        FacePainter painter = new FacePainter(skin(4, false), FaceMap.parse(JsonParser.parseString(FACE)));
+        assertEquals(4, painter.scale());
+        for (Expression expression : Expression.values()) {
+            if (expression.face == null) {
+                continue;
+            }
+            for (double w = 0; w <= 1; w += 0.1) {
+                int[] face = face(painter, FaceState.NEUTRAL.towards(expression.face, w));
+                for (int i = 0; i < face.length; i++) {
+                    int x = i % painter.size() / 2 * 2;
+                    int y = i / painter.size() / 2 * 2;
+                    assertEquals(face[y * painter.size() + x], face[i], expression + " has a finer pixel");
                 }
             }
         }
     }
 
     @Test
-    void dotsForEyesMoveTogether() throws IOException {
-        SkinImage skin = image(skin(new int[]{2, 4, 0xff000000}, new int[]{5, 4, 0xff000000}));
-        FacePainter painter = new FacePainter(skin, FaceLayout.find(skin));
-        int[] face = painter.paint(state(0, 0, 1));
-        for (double x : new double[]{2.75, 3.25, 5.75, 6.25}) {
-            assertEquals(0xff000000, pixel(painter, face, x, 4.5));
-        }
-        assertEquals(SKIN, pixel(painter, face, 2.25, 4.5));
-        assertEquals(SKIN, pixel(painter, face, 5.25, 4.5));
+    void lidsCloseTheirOwnEye() throws IOException {
+        FacePainter painter = painter(FACE);
+        int[] face = face(painter, FaceState.NEUTRAL.with(Feature.LID_LEFT, 1));
+        assertEquals(WHITE, at(painter, face, 1.25, 4.25), "right eye open");
+        assertEquals(SKIN, at(painter, face, 6.25, 4.25), "left eye closed");
+        assertEquals(BROW, at(painter, face, 6.25, 4.75), "closed eyes are a line");
     }
 
     @Test
-    void aSmileIsCurvedAndAFrownTheOtherWayRound() throws IOException {
-        SkinImage skin = image(eyes(4));
-        FacePainter painter = new FacePainter(skin, FaceLayout.find(skin));
-        int[] smile = painter.paint(FaceState.NEUTRAL.with(Feature.SMILE, 1));
-        assertTrue(mouthRow(painter, smile, 2.4) < mouthRow(painter, smile, 4) - 0.4);
-        int[] frown = painter.paint(FaceState.NEUTRAL.with(Feature.SMILE, -1));
-        assertTrue(mouthRow(painter, frown, 2.8) > mouthRow(painter, frown, 4) + 0.3);
+    void pupilsLookTheSameWay() throws IOException {
+        FacePainter painter = painter(FACE);
+        int[] left = face(painter, FaceState.NEUTRAL.with(Feature.LOOK_X, 1));
+        assertEquals(List.of(WHITE, BLUE, WHITE, BLUE),
+                List.of(at(painter, left, 1.25, 4.25), at(painter, left, 2.25, 4.25), at(painter, left, 5.25, 4.25), at(painter, left, 6.25, 4.25)));
+        int[] right = face(painter, FaceState.NEUTRAL.with(Feature.LOOK_X, -1));
+        assertEquals(List.of(BLUE, WHITE, BLUE, WHITE),
+                List.of(at(painter, right, 1.25, 4.25), at(painter, right, 2.25, 4.25), at(painter, right, 5.25, 4.25), at(painter, right, 6.25, 4.25)));
     }
 
-    /** How far down the middle of the mouth is in a column. */
-    private static double mouthRow(FacePainter painter, int[] face, double x) {
-        double sum = 0;
-        int count = 0;
-        for (double y = 5.03; y < 8; y += 0.0625) {
-            if (pixel(painter, face, x, y) != SKIN) {
-                sum += y;
-                count++;
+    @Test
+    void solidEyesActWithTheirOutline() throws IOException {
+        FacePainter painter = painter(SOLID);
+        int[] angry = face(painter, Expression.ANGRY.face);
+        assertEquals(BLUE, at(painter, angry, 1.25, 3.25), "high at the temple");
+        assertEquals(SKIN, at(painter, angry, 2.75, 3.25), "low at the nose");
+        int[] sad = face(painter, Expression.SAD.face);
+        assertEquals(SKIN, at(painter, sad, 1.25, 3.25));
+        assertEquals(BLUE, at(painter, sad, 2.75, 3.25));
+        assertEquals(BLUE, at(painter, face(painter, Expression.SURPRISED.face), 1.25, 2.25), "taller when surprised");
+    }
+
+    @Test
+    void browsAreBlocksThatSlope() throws IOException {
+        FacePainter painter = painter(SOLID);
+        painter.paint(Expression.SURPRISED.face);
+        assertEquals(List.of(new FacePainter.Block(1, 1, 2, 1, 0.5, false), new FacePainter.Block(5, 1, 2, 1, 0.5, false)), painter.brows());
+        painter.paint(Expression.ANGRY.face);
+        List<FacePainter.Block> right = painter.brows().stream().filter(b -> b.x() < 4).toList();
+        assertTrue(right.getFirst().y() < right.getLast().y(), "down towards the nose");
+        List<FacePainter.Block> left = painter.brows().stream().filter(b -> b.x() >= 4).toList();
+        assertTrue(left.getFirst().y() > left.getLast().y(), "on both sides");
+    }
+
+    @Test
+    void mouthsAppearAndTakeTheOldOneAway() throws IOException {
+        String erase = FACE.replace("\"tongue\"", "\"erase\":[[3,7,1,1,\"#123456\"]],\"tongue\"");
+        FacePainter painter = painter(erase);
+        int[] sad = face(painter, Expression.SAD.face);
+        assertEquals(LIPS, at(painter, sad, 3.25, 6.75));
+        assertEquals(0xff123456, at(painter, sad, 3.25, 7.25));
+        assertEquals(INSIDE, at(painter, face(painter, Expression.SURPRISED.face), 3.25, 7.25));
+        assertEquals(SKIN, at(painter, face(painter, FaceState.NEUTRAL.with(Feature.LID_LEFT, 1)), 3.25, 7.25), "a blink leaves the mouth alone");
+    }
+
+    @Test
+    void glassesJumpSlipAndBend() throws IOException {
+        FacePainter painter = painter(FACE.replace("\"brows\"", "\"glasses\":{\"top\":4,\"height\":2},\"brows\""));
+        painter.paint(FaceState.NEUTRAL.with(Feature.LID_LEFT, 1));
+        assertEquals(GLASS, at(painter, painter.hat(), 1, 4), "a blink stays behind them");
+        painter.paint(Expression.SURPRISED.face);
+        assertEquals(GLASS, at(painter, painter.hat(), 1, 2));
+        assertEquals(0, at(painter, painter.hat(), 1, 5), "the eyes can be seen");
+        assertEquals(WHITE, at(painter, painter.face(), 1.25, 4.25));
+        painter.paint(Expression.SMIRK.face);
+        assertEquals(0, at(painter, painter.hat(), 1, 4));
+        assertEquals(GLASS, at(painter, painter.hat(), 1, 6));
+        painter.paint(Expression.ANGRY.face);
+        assertEquals(GLASS, at(painter, painter.hat(), 0, 3));
+        assertEquals(0, at(painter, painter.hat(), 3, 4), "lower at the nose");
+    }
+
+    @Test
+    void partsAreNotSplitBetweenTheLayers() throws IOException {
+        // The hat layer covers only the upper row of the mouth.
+        String glasses = FACE.replace("\"brows\"", "\"glasses\":{\"top\":4,\"height\":2},\"brows\"").replace("\"lips\"", "\"y\":5,\"lips\"");
+        FacePainter painter = painter(glasses);
+        painter.paint(FaceState.NEUTRAL.with(Feature.OPEN, 0.9).with(Feature.ROUND, 1));
+        assertEquals(INSIDE, at(painter, painter.hat(), 3.25, 5.25));
+        assertEquals(INSIDE, at(painter, painter.hat(), 3.25, 6.25), "in front as well, where the hat layer is empty");
+        assertEquals(SKIN, at(painter, painter.face(), 3.25, 6.25));
+    }
+
+    @Test
+    void everythingStaysInsideTheFace() throws IOException {
+        for (String map : new String[]{FACE, SOLID, FACE.replace("[1,4,2,1]", "[0,4,3,2]").replace("[5,4,2,1]", "[5,4,3,2]"),
+                SOLID.replace("[1,3,2,2]", "[0,1,1,1]").replace("[5,3,2,2]", "[7,1,1,1]")}) {
+            FacePainter painter = painter(map);
+            for (Expression expression : Expression.values()) {
+                if (expression.face != null) {
+                    painter.paint(expression.face);
+                    for (FacePainter.Block b : painter.brows()) {
+                        assertTrue(b.x() >= 0 && b.y() >= 0 && b.x() + b.width() <= 8 && b.y() + b.height() <= 8, expression + ": " + b);
+                    }
+                }
             }
         }
-        assertTrue(count > 0, "no mouth at " + x);
-        return sum / count;
     }
 
     @Test
-    void everyMoodLooksDifferentAndStaysOpaque() throws IOException {
-        SkinImage skin = image(eyes(4));
-        FacePainter painter = new FacePainter(skin, FaceLayout.find(skin));
-        Set<Integer> seen = new HashSet<>();
-        for (Expression mood : Expression.values()) {
-            if (mood.part == Expression.Part.MOOD) {
-                int[] face = painter.paint(mood.face);
-                assertTrue(seen.add(Arrays.hashCode(face)), mood.id());
-                assertTrue(Arrays.stream(face).allMatch(c -> c >>> 24 == 255), mood.id());
+    void moodsDiffer() throws IOException {
+        FacePainter painter = painter(SOLID);
+        Expression[] moods = Arrays.stream(Expression.values()).filter(e -> e.face != null).toArray(Expression[]::new);
+        for (int i = 0; i < moods.length; i++) {
+            for (int j = 0; j < i; j++) {
+                painter.paint(moods[i].face);
+                int[] one = painter.face();
+                var brows = painter.brows();
+                painter.paint(moods[j].face);
+                assertFalse(Arrays.equals(one, painter.face()) && brows.equals(painter.brows()), moods[i] + " looks like " + moods[j]);
             }
         }
     }
 
     @Test
-    void movesTheRightEye() throws IOException {
-        SkinImage skin = image(eyes(4));
-        FacePainter painter = new FacePainter(skin, FaceLayout.find(skin));
-        // The player's right eye is on the left of the picture.
-        int[] wink = painter.paint(state(0, 1, 0));
-        assertEquals(SKIN, pixel(painter, wink, 2.5, 4.3));
-        assertEquals(BLUE, pixel(painter, wink, 6, 4.3));
-        int[] left = painter.paint(state(0, 0, 1));
-        assertEquals(BLUE, pixel(painter, left, 6.5, 4.5));
-        assertEquals(WHITE, pixel(painter, left, 5.5, 4.5));
-        assertEquals(BLUE, pixel(painter, left, 2.5, 4.5));
-    }
-
-    @Test
-    void paintsEyesOnTheHatLayerButLeavesTheRestOfItAlone() throws IOException {
-        int[] pixels = eyes(4);
-        for (int[] p : new int[][]{{1, WHITE}, {2, BLUE}, {5, BLUE}, {6, WHITE}}) {
-            pixels[12 * 64 + 40 + p[0]] = p[1];
-        }
-        SkinImage skin = image(pixels);
-        FacePainter painter = new FacePainter(skin, FaceLayout.find(skin));
-        assertTrue(painter.usesHat());
-        int[] hat = painter.paintHat(state(1, 1, 0));
-        assertEquals(SKIN, pixel(painter, hat, 1.5, 4.3));
-        assertEquals(0, pixel(painter, hat, 3.5, 4.3));
-        assertEquals(0, pixel(painter, hat, 1.5, 3.5));
-    }
-
-    @Test
-    void worksOnFinerSkins() throws IOException {
-        int[] small = eyes(4);
-        int[] big = new int[192 * 192];
-        for (int i = 0; i < big.length; i++) {
-            big[i] = small[i / 192 / 3 * 64 + i % 192 / 3];
-        }
-        SkinImage skin = SkinImage.fromPixels(192, 192, big);
-        FacePainter painter = new FacePainter(skin, FaceLayout.find(skin));
-        assertEquals(0, painter.scale() % 3);
-        assertEquals(BLUE, pixel(painter, painter.paint(FaceState.NEUTRAL), 2, 4.5));
-        assertArrayEquals(painter.paint(state(1, 1, 0)), painter.paint(state(1, 1, 0)));
+    void paintingAgainStartsOver() throws IOException {
+        FacePainter painter = painter(FACE);
+        int[] before = face(painter, FaceState.NEUTRAL);
+        painter.paint(Expression.LAUGH.face);
+        assertArrayEquals(before, face(painter, FaceState.NEUTRAL));
     }
 }

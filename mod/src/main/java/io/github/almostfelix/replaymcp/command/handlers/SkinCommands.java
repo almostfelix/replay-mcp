@@ -71,6 +71,10 @@ public final class SkinCommands {
             if (file.problem() == null) {
                 json.addProperty("size", file.size());
                 json.addProperty("model", file.slim() ? "slim" : "wide");
+                json.addProperty("face", file.face());
+                if (file.faceProblem() != null) {
+                    json.addProperty("faceProblem", file.faceProblem());
+                }
             } else {
                 json.addProperty("problem", file.problem());
             }

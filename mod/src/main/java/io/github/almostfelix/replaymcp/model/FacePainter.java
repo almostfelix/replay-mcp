@@ -1,31 +1,56 @@
 package io.github.almostfelix.replaymcp.model;
 
+import io.github.almostfelix.replaymcp.model.FaceMap.Box;
+import io.github.almostfelix.replaymcp.model.FaceMap.Eye;
+import io.github.almostfelix.replaymcp.model.FaceMap.Glasses;
 import io.github.almostfelix.replaymcp.model.FaceState.Feature;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.IntConsumer;
+import java.util.stream.IntStream;
+
 /**
- * Draws a {@link FaceState} onto the face of a skin. The face is drawn finer than the skin's own pixels
- * so that eyes and lids can move smoothly, but everything stays made of flat, straight-edged shapes.
+ * Draws a {@link FaceState} onto the face of a skin as pixel art: squares of half a skin pixel in the
+ * skin's own colours, and eyebrows that are blocks in front of the face. Nothing is blended or smooth, so
+ * whatever changes moves in steps. {@code face.mjs} in the skill make-skin-compatible draws the same
+ * poses without the game; change both together.
  */
 public final class FacePainter {
     private static final int FACE = 8;
-    private static final int FINENESS = 16;
-    private static final int DARK = 0xff2b0d10;
-    private static final int TEETH = 0xfff2efe8;
-    private static final int TONGUE = 0xffd9606c;
-    private static final int HEART = 0xffe8263f;
-    private static final int BLUSH = 0xffe8505c;
-    private static final int TEAR = 0xff8fd0f5;
+    /** The face is this many half pixels wide and high. */
+    private static final int CELLS = 2 * FACE;
+    private static final int CLEAR = 0;
+    private static final int TEAR = 0xff6fa8d8;
+    private static final int BLUSH = 0xffd9606c;
+    /** How far the brows stand out, in skin pixels. */
+    private static final double DEPTH = 0.5;
+
+    /**
+     * A block in front of the face.
+     *
+     * @param overHat whether it has to be in front of the hat layer
+     */
+    public record Block(double x, double y, double width, double height, double depth, boolean overHat) {
+    }
 
     private final SkinImage skin;
-    private final FaceLayout layout;
+    private final FaceMap map;
+    /** Texture pixels per skin pixel; always even. */
     private final int scale;
     private final int size;
 
-    public FacePainter(SkinImage skin, FaceLayout layout) {
+    /** What is being drawn: colours of the changed cells, {@code null} where the skin stays as it is. */
+    private Integer[] inner = new Integer[CELLS * CELLS];
+    private Integer[] hat = new Integer[CELLS * CELLS];
+    private List<Block> brows = List.of();
+    /** The part of the face that is being drawn, so that all of it lands on the same layer. */
+    private Integer[] part = new Integer[CELLS * CELLS];
+
+    public FacePainter(SkinImage skin, FaceMap map) {
         this.skin = skin;
-        this.layout = layout;
-        // A whole multiple of the skin's own fineness, or its pixels would come out uneven.
-        scale = skin.scale() * Math.max(1, (FINENESS + skin.scale() - 1) / skin.scale());
+        this.map = map;
+        scale = skin.scale() * (skin.scale() % 2 == 0 ? 1 : 2);
         size = FACE * scale;
     }
 
@@ -39,14 +64,17 @@ public final class FacePainter {
         return size;
     }
 
-    /** The whole skin at {@link #scale()}, with the face it came with. */
+    /**
+     * The whole skin at {@link #scale()}, with the face it came with. The first skin pixel, which no part
+     * of a player uses, has the colour of the brows.
+     */
     public int[] enlarged() {
         int width = SkinImage.BASE * scale;
         int factor = scale / skin.scale();
         int[] pixels = new int[width * width];
         for (int y = 0; y < width; y++) {
             for (int x = 0; x < width; x++) {
-                pixels[y * width + x] = skin.pixel(x / factor, y / factor);
+                pixels[y * width + x] = x < scale && y < scale ? map.brows() : skin.pixel(x / factor, y / factor);
             }
         }
         return pixels;
@@ -64,298 +92,399 @@ public final class FacePainter {
         return false;
     }
 
-    /** The face area of the inner layer, {@link #size()} pixels square. */
-    public int[] paint(FaceState state) {
-        int[] pixels = area(8);
-        draw(pixels, state);
-        return pixels;
-    }
-
-    /** The same area of the hat layer; only what is solid there changes, so that hair stays on top. */
-    public int[] paintHat(FaceState state) {
-        int[] original = area(40);
-        int[] pixels = original.clone();
-        draw(pixels, state);
-        for (int i = 0; i < pixels.length; i++) {
-            if (original[i] >>> 24 < 128) {
-                pixels[i] = original[i];
-            }
+    /** Draws the face; get the result from {@link #face}, {@link #hat} and {@link #brows}. */
+    public void paint(FaceState s) {
+        inner = new Integer[CELLS * CELLS];
+        hat = new Integer[CELLS * CELLS];
+        brows = new ArrayList<>();
+        if (s.get(Feature.BLUSH) > 0.3) {
+            cheeks(map.right().box(), 0);
+            cheeks(map.left().box(), 1);
+            finish();
         }
-        return pixels;
+        if (map.glasses() != null) {
+            glasses(s, map.glasses());
+        } else {
+            eyes(s, 0);
+        }
+        mouth(s);
+        finish();
+        if (s.get(Feature.TEARS) > 0.3) {
+            tears(s, map.right().box(), 0);
+            tears(s, map.left().box(), 0.45);
+            finish();
+        }
+        if (s.get(Feature.BROW) > 0.3) {
+            brow(s, map.right().box(), true);
+            brow(s, map.left().box(), false);
+        }
     }
 
-    private int[] area(int left) {
+    /** The face area of the inner layer, {@link #size()} pixels square. */
+    public int[] face() {
+        return area(8, inner);
+    }
+
+    /** The same area of the hat layer. */
+    public int[] hat() {
+        return area(40, hat);
+    }
+
+    public List<Block> brows() {
+        return List.copyOf(brows);
+    }
+
+    private int[] area(int left, Integer[] cells) {
         int factor = scale / skin.scale();
         int[] pixels = new int[size * size];
         for (int y = 0; y < size; y++) {
             for (int x = 0; x < size; x++) {
-                pixels[y * size + x] = skin.pixel(left * skin.scale() + x / factor, FACE * skin.scale() + y / factor);
+                Integer changed = cells[y * CELLS / size * CELLS + x * CELLS / size];
+                pixels[y * size + x] = changed != null ? changed
+                        : skin.pixel(left * skin.scale() + x / factor, FACE * skin.scale() + y / factor);
             }
         }
         return pixels;
     }
 
-    private void draw(int[] pixels, FaceState s) {
-        cheeks(pixels, s);
-        eye(pixels, s, FaceLayout.RIGHT_EYE, lid(s, Feature.LID_RIGHT), layout.irisInner() ? 1 : 0);
-        eye(pixels, s, FaceLayout.LEFT_EYE, lid(s, Feature.LID_LEFT), layout.irisInner() ? 0 : 1);
-        closedEye(pixels, s, FaceLayout.RIGHT_EYE, 1);
-        closedEye(pixels, s, FaceLayout.LEFT_EYE, -1);
-        double shown = browShown(s);
-        if (shown > 0) {
-            if (layout.ownBrows()) {
-                double end = layout.eyeTop() - 0.55 * s.get(Feature.WIDE);
-                fill(pixels, 1, layout.eyeTop() - 1, 3, end, layout.skin(), shown);
-                fill(pixels, 5, layout.eyeTop() - 1, 7, end, layout.skin(), shown);
-            }
-            brow(pixels, s, FaceLayout.RIGHT_EYE, 1);
-            brow(pixels, s, FaceLayout.LEFT_EYE, -1);
+    // --- eyes --------------------------------------------------------------------------------
+
+    /** @param up how much higher than on the skin the eyes are, to look over glasses */
+    private void eyes(FaceState s, double up) {
+        boolean moved = up != 0;
+        for (Feature feature : new Feature[]{Feature.LID_LEFT, Feature.LID_RIGHT, Feature.SQUINT, Feature.WIDE, Feature.LOOK_X,
+                Feature.LOOK_Y, Feature.ARCHES, Feature.SCRUNCH, Feature.SHRINK, Feature.BROW_TILT}) {
+            moved |= Math.abs(s.get(feature)) > 0.1;
         }
-        if (s.get(Feature.HEARTS) > 0.5) {
-            heart(pixels, s, FaceLayout.RIGHT_EYE + 1);
-            heart(pixels, s, FaceLayout.LEFT_EYE + 1);
-        }
-        mouth(pixels, s);
-        if (s.get(Feature.TEARS) > 0) {
-            tears(pixels, s, FaceLayout.RIGHT_EYE + 0.75, 0);
-            tears(pixels, s, FaceLayout.LEFT_EYE + 1.25, 0.45);
+        if (moved) {
+            eye(s, map.right(), true, up);
+            finish();
+            eye(s, map.left(), false, up);
+            finish();
         }
     }
 
-    /** Eyes close on the way to another shape, which then opens out of the closed ones: no fading. */
-    private static double lid(FaceState s, Feature lid) {
-        double other = s.get(Feature.ARCHES) + s.get(Feature.SCRUNCH) + s.get(Feature.HEARTS);
-        return Math.max(s.get(lid), Math.min(1, 2 * other));
-    }
-
-    /** How far another shape of the eyes has opened. */
-    private static double opened(double amount) {
-        return Math.clamp(2 * amount - 1, 0, 1);
-    }
-
-    /** @param rest where the iris is on the skin: 0 or 1 pixels from the left of the eye */
-    private void eye(int[] pixels, FaceState s, double x, double lid, double rest) {
+    private void eye(FaceState s, Eye eye, boolean right, double up) {
+        double x = eye.box().x();
+        double w = eye.box().width();
+        double h = eye.box().height();
+        double y = eye.box().y() - up;
+        boolean solid = eye.pupil() == null;
+        int lash = solid ? map.eyes() : map.brows();
+        clear(x, eye.box().y(), w, h, map.skin());
+        if (s.get(Feature.ARCHES) > 0.5 || s.get(Feature.SCRUNCH) > 0.5) {
+            closedEye(s, eye.box(), y, right, lash);
+            return;
+        }
+        double lid = s.get(right ? Feature.LID_RIGHT : Feature.LID_LEFT);
+        double tilt = s.get(Feature.BROW_TILT);
         double wide = s.get(Feature.WIDE);
-        double squint = s.get(Feature.SQUINT);
         double lookX = s.get(Feature.LOOK_X);
         double lookY = s.get(Feature.LOOK_Y);
-        boolean white = FaceLayout.isWhite(layout.white());
-        if (!white && lid <= 0 && squint <= 0 && wide <= 0 && lookX == 0 && lookY == 0) {
-            return;
+        boolean closed = lid > 0.8 || s.get(Feature.ARCHES) + s.get(Feature.SCRUNCH) > 0.25;
+        double shiftX = 0;
+        double shiftY = 0;
+        if (solid) {
+            // An eye of one colour can only look by moving as a whole.
+            shiftX = Math.clamp(half(0.6 * lookX), -x, FACE - x - w);
+            shiftY = closed ? 0 : half(0.6 * lookY);
         }
-        double height = layout.eyeHeight();
-        double top = layout.eyeTop() - 0.55 * wide;
-        double bottom = layout.eyeTop() + height + 0.12 * wide;
-        fill(pixels, x, top, x + 2, bottom, layout.white(), 1);
-        // Skins draw both irises next to the nose, which looks cross-eyed once they move. In the middle of
-        // the eyes, and always moving by the same amount, they look the same way.
-        double iris = (white ? 0.5 : rest) + 0.5 * lookX;
-        double irisTop = layout.eyeTop() - 0.2 * wide + 0.38 * lookY;
-        double irisLeft = layout.block() ? x : x + iris;
-        double irisRight = layout.block() ? x + 2 : irisLeft + 1;
-        fill(pixels, irisLeft, Math.max(top, irisTop), irisRight, Math.min(bottom, irisTop + height), layout.iris(), 1);
-
-        // Looking down takes the upper lid along; closed lids meet low in the eye.
-        double upper = Math.max(lid, 0.38 / height * Math.max(0, lookY));
-        double lowerEdge = bottom - 0.3 * height * squint - 0.16 * height * lid;
-        if (squint > 0 || lid > 0) {
-            fill(pixels, x, lowerEdge, x + 2, bottom, layout.skin(), 1);
-        }
-        if (upper > 0) {
-            double edge = top + (lowerEdge - top) * Math.min(1, upper);
-            fill(pixels, x, top, x + 2, edge, layout.skin(), 1);
-            double lash = Math.min(0.24, 0.6 * lid);
-            fill(pixels, x, edge - lash, x + 2, edge, FaceLayout.shade(layout.skin(), 0.5), 1);
+        double shrink = s.get(Feature.SHRINK);
+        for (double i = 0; i < w; i += 0.5) {
+            double inwards = inwards(i, w, right);
+            double top = y - half(wide) + half(Math.max(0, tilt) * inwards * h / 2) + half(Math.max(0, -tilt) * (1 - inwards) * h / 2);
+            double bottom = y + h;
+            if (wide > 0.5 && w > 1 && shrink < 0.5) {
+                bottom += 0.5;
+            }
+            if (h > 1) {
+                bottom -= half(0.5 * s.get(Feature.SQUINT));
+            }
+            if (solid && shrink > 0.5) {
+                if (w > 1 && (i < 0.5 || i >= w - 0.5)) {
+                    continue;
+                }
+                top = y + (h > 1 ? 0.5 : 0);
+                bottom = y + h - (h > 1 ? 0.5 : 0);
+            }
+            top = Math.min(closed ? y + h - 0.5 : Math.max(top, lid > 0.2 ? y + half(lid * (h - 0.5)) : top), bottom - 0.5);
+            if (closed) {
+                fill(x + i, y + h - 0.5, 0.5, 0.5, lash);
+                continue;
+            }
+            fill(x + i + shiftX, top + shiftY, 0.5, bottom - top, solid ? map.eyes() : map.white());
+            if (!solid) {
+                pupil(eye, s, x + i, top, bottom, up);
+            }
         }
     }
 
-    /** Eyes that are lines: happy arches or squeezed shut. */
-    private void closedEye(int[] pixels, FaceState s, double x, int inner) {
+    /** The part of the pupil in the half pixel wide column at {@code column}. */
+    private void pupil(Eye eye, FaceState s, double column, double top, double bottom, double up) {
+        Box box = eye.box();
+        double w = eye.pupil().width();
+        double h = eye.pupil().height();
+        double x = eye.pupil().x();
+        double y = eye.pupil().y() - up;
+        double lookX = s.get(Feature.LOOK_X);
+        if (Math.abs(lookX) > 0.25) {
+            // From the middle of both eyes, or they would not look the same way.
+            double room = box.width() - w;
+            x = Math.clamp(half(box.x() + room / 2 + lookX * room / 2), box.x(), box.x() + room);
+        }
+        y += half(0.6 * s.get(Feature.LOOK_Y));
+        if (s.get(Feature.SHRINK) > 0.5) {
+            x += half((w - 0.5) / 2);
+            w = 0.5;
+            h = 0.5;
+        }
+        double from = Math.max(top, y);
+        double to = Math.min(bottom, y + h);
+        if (column >= x && column < x + w && to > from) {
+            fill(column, from, 0.5, to - from, map.eyes());
+        }
+    }
+
+    /** Eyes that are lines, at least two pixels wide: happy arches or squeezed shut. */
+    private void closedEye(FaceState s, Box box, double y, boolean right, int lash) {
+        double width = Math.max(2, box.width());
+        double x = Math.clamp(box.x() - half((width - box.width()) / 2), 0, FACE - width);
+        double row = y + half((box.height() - 1) / 2);
+        if (s.get(Feature.ARCHES) > 0.5) {
+            fill(x + 0.5, row, width - 1, 0.5, lash);
+            fill(x, row + 0.5, 0.5, 0.5, lash);
+            fill(x + width - 0.5, row + 0.5, 0.5, 0.5, lash);
+            return;
+        }
+        // Like > and <, with the points at the nose.
+        double outer = right ? x : x + width / 2;
+        double nose = right ? x + width / 2 : x;
+        fill(outer, row - 0.5, width / 2, 0.5, lash);
+        fill(nose, row, width / 2, 0.5, lash);
+        fill(outer, row + 0.5, width / 2, 0.5, lash);
+    }
+
+    /** Glasses act like brows: they bend, jump up or slip down. */
+    private void glasses(FaceState s, Glasses glasses) {
+        double slip = half(s.get(Feature.SLIP));
+        double tilt = s.get(Feature.BROW_TILT);
         double arches = s.get(Feature.ARCHES);
-        double scrunch = s.get(Feature.SCRUNCH);
-        double shown = opened(arches + scrunch);
-        if (shown <= 0) {
+        boolean bent = Math.abs(tilt) > 0.25 || arches > 0.25;
+        if (slip == 0 && !bent) {
             return;
         }
-        double all = arches + scrunch;
-        double top = layout.eyeTop();
-        double bottom = top + layout.eyeHeight();
-        double middle = (top + bottom) / 2;
-        int line = FaceLayout.shade(layout.skin(), 0.5 - 0.18 * shown);
-        fill(pixels, x, top - 0.55 * s.get(Feature.WIDE), x + 2, bottom + 0.12 * s.get(Feature.WIDE), layout.skin(), 1);
-        columns(x, x + 2, (from, to) -> {
-            double u = (from + to) / 2 - x - 1;
-            double bow = middle + 0.3 + (layout.ownBrows() ? 0.15 : 0) * shown - 0.75 * (1 - u * u) * shown * arches / all;
-            // The two lines of a > meet at the nose.
-            double centre = bow - 0.3 * shown * scrunch / all;
-            double apart = 0.27 * (1 - u * inner) * shown * scrunch / all;
-            fill(pixels, from, centre - apart - 0.16, to, centre - apart + 0.16, line, 1);
-            fill(pixels, from, centre + apart - 0.16, to, centre + apart + 0.16, line, 1);
-        });
+        for (int row = 2 * glasses.top(); row < 2 * (glasses.top() + glasses.height()); row++) {
+            for (int column = 0; column < CELLS; column++) {
+                hat[row * CELLS + column] = CLEAR;
+            }
+        }
+        if (slip == 0) {
+            // The eyes stay hidden; bent glasses would show slivers of them.
+            for (Eye eye : List.of(map.right(), map.left())) {
+                clear(eye.box().x(), eye.box().y(), eye.box().width(), eye.box().height(), map.skin());
+            }
+        } else {
+            eyes(s, Math.clamp(slip, 0, 1));
+        }
+        for (int column = 0; column < CELLS; column++) {
+            double inwards = Math.min(1, (column < FACE ? column + 0.5 : CELLS - 0.5 - column) / 6);
+            double bend = slip != 0 ? 0 : tilt * (inwards * 2 - 1) + arches * (Math.abs(inwards - 0.5) * 1.6 - 0.5);
+            for (int row = glasses.top(); row < glasses.top() + glasses.height(); row++) {
+                int colour = seenHat(column, 2 * row);
+                if (colour >>> 24 >= 128) {
+                    int to = (int) (2 * (row + slip + half(bend)));
+                    for (int y = Math.max(0, to); y < Math.min(CELLS, to + 2); y++) {
+                        hat[y * CELLS + column] = colour;
+                    }
+                }
+            }
+        }
     }
 
-    private void heart(int[] pixels, FaceState s, double x) {
-        double shown = opened(s.get(Feature.HEARTS));
-        double beat = 1 + 0.1 * Math.sin(2 * Math.PI * s.get(Feature.PHASE));
-        // Low eyes are close to the mouth, which the hearts must not cover.
-        double middle = Math.min(4.5, layout.eyeTop() + layout.eyeHeight() / 2.0);
-        fill(pixels, x - 1, layout.eyeTop() - 0.55 * s.get(Feature.WIDE), x + 1, layout.eyeTop() + layout.eyeHeight(),
-                layout.skin(), 1);
-        double half = 1.12 * beat * (0.1 + 0.9 * shown);
-        columns(x - half, x + half, (from, to) -> {
-            double u = Math.min(1, Math.abs((from + to) / 2 - x) / half);
-            // Two round tops that meet in a dent, and straight sides down to the point.
-            double up = 0.32 + 0.5 * Math.sqrt(Math.max(0, 1 - 4 * (u - 0.5) * (u - 0.5)));
-            fill(pixels, from, middle - up * half, to, middle + (0.95 - u * 1.15) * half, HEART, 1);
-        });
-        fill(pixels, x - 0.62 * half, middle - 0.5 * half, x - 0.32 * half, middle - 0.2 * half, 0xffffb3bd, 1);
+    // --- the rest of the face ------------------------------------------------------------------
+
+    private void cheeks(Box eye, int right) {
+        fill(right == 0 ? 0.5 : 6, eye.y() + eye.height() + 0.5, 1.5, 0.5, mix(map.skin(), BLUSH));
     }
 
     /** @param later how far this eye's tears are behind, so that they don't fall together */
-    private void tears(int[] pixels, FaceState s, double x, double later) {
-        double shown = Math.min(1, s.get(Feature.TEARS));
-        double from = layout.eyeTop() + layout.eyeHeight() - 0.1;
-        fill(pixels, x - 0.2, from, x + 0.2, FACE, TEAR, 0.45 * shown);
+    private void tears(FaceState s, Box eye, double later) {
+        double x = half(eye.x() + eye.width() / 2 - 0.25);
+        double from = eye.y() + eye.height();
+        fill(x, from, 0.5, 0.5, TEAR);
         double phase = (s.get(Feature.PHASE) + later) % 1;
-        double drop = from + 0.2 + phase * (FACE - from);
-        fill(pixels, x - 0.27, drop - 0.3, x + 0.27, drop + 0.3, TEAR, shown * Math.min(1, 6 * Math.min(phase, 1 - phase)));
+        fill(x, half(from + phase * (FACE - from)), 0.5, 1, TEAR);
     }
 
-    private void cheeks(int[] pixels, FaceState s) {
-        double blush = 0.5 * Math.min(1, s.get(Feature.BLUSH));
-        if (blush > 0) {
-            double top = layout.eyeTop() + layout.eyeHeight() + 0.15;
-            fill(pixels, 0.4, top, 2.1, top + 0.75, BLUSH, blush);
-            fill(pixels, 5.9, top, 7.6, top + 0.75, BLUSH, blush);
+    /** Eyebrows come out of the face as blocks. */
+    private void brow(FaceState s, Box eye, boolean right) {
+        // Low brows would cover eyes that are only one pixel high.
+        double low = eye.height() > 1 ? 1 : 0;
+        double up = map.glasses() == null ? 0 : Math.clamp(half(s.get(Feature.SLIP)), 0, 1);
+        double width = Math.max(2, eye.width());
+        double x = right ? eye.x() : eye.x() + eye.width() - width;
+        double raise = s.get(Feature.BROW_RAISE) + (right ? -1 : 1) * s.get(Feature.BROW_SKEW);
+        double tilt = s.get(Feature.BROW_TILT);
+        double depth = DEPTH * Math.min(1, s.get(Feature.BROW));
+        for (double i = 0; i < width; i += 0.5) {
+            double inwards = inwards(i, width, right);
+            double drop = half(tilt * (tilt > 0 ? 2 : 1.6) * (inwards - 0.5)) + half(raise > 0 ? -raise : -raise * low);
+            double y = Math.max(0, eye.y() - up - 1 + drop);
+            boolean over = seenHat((int) (2 * (x + i)), (int) (2 * y)) >>> 24 >= 128
+                    || seenHat((int) (2 * (x + i)), (int) (2 * y) + 1) >>> 24 >= 128;
+            Block last = brows.isEmpty() ? null : brows.getLast();
+            if (last != null && last.y() == y && last.x() + last.width() == x + i) {
+                brows.set(brows.size() - 1, new Block(last.x(), y, last.width() + 0.5, 1, depth, last.overHat() || over));
+            } else {
+                brows.add(new Block(x + i, y, 0.5, 1, depth, over));
+            }
         }
     }
 
-    /** The skin's own eyebrows are replaced at once: half of both would look like a shadow. */
-    private double browShown(FaceState s) {
-        return Math.min(1, s.get(Feature.BROW) * (layout.ownBrows() ? 5 : 1));
-    }
-
-    /** @param inner 1 if the nose is to the right of this eye, otherwise -1 */
-    private void brow(int[] pixels, FaceState s, double x, int inner) {
-        double raise = s.get(Feature.BROW_RAISE) - inner * 0.8 * s.get(Feature.BROW_SKEW);
-        double middle = layout.eyeTop() - 0.55 - 0.65 * raise;
-        double slope = 0.32 * s.get(Feature.BROW_TILT) * inner;
-        // Column by column with blended ends: a straight bar, where steps would look like a saw up close.
-        columns(x - 0.1, x + 2.1, (from, to) -> {
-            double y = middle + slope * ((from + to) / 2 - x - 1);
-            fill(pixels, from, y - 0.24, to, y + 0.24, layout.brow(), browShown(s));
-        });
-    }
-
-    private void mouth(int[] pixels, FaceState s) {
+    private void mouth(FaceState s) {
         double smile = s.get(Feature.SMILE);
         double smirk = s.get(Feature.SMIRK);
-        double wavy = s.get(Feature.WAVY);
         double open = s.get(Feature.OPEN);
-        double round = s.get(Feature.ROUND);
-        double most = Math.max(Math.max(Math.abs(smile), Math.abs(smirk)), Math.max(Math.max(wavy, open), s.get(Feature.PRESS)));
-        if (most <= 0) {
+        double most = Math.max(Math.max(Math.abs(smile), smirk), Math.max(Math.max(s.get(Feature.WAVY), open), s.get(Feature.PRESS)));
+        if (most < 0.15) {
             return;
         }
-        // From the mouth on the skin, a block of two pixels, to a drawn one.
-        double drawn = Math.min(1, 4 * most);
-        fill(pixels, 3, layout.mouthRow(), 5, layout.mouthRow() + 1, layout.aroundMouth(), 1);
-        // A mouth on the chin has to move up to have room to open.
-        double middle = Math.min(layout.mouthRow(), 6 + (1 - drawn)) + 0.5 + 0.05 * drawn;
-        double wideness = 0.75 * Math.max(0, smile) + 0.35 * Math.max(0, -smile) + 0.45 * Math.abs(smirk) + 0.45 * wavy;
-        double half = (1 + Math.min(0.85, wideness)) * (1 - 0.45 * round * Math.min(1, 8 * open));
-        // Closed lips are full, an open mouth has a thin rim. Pursed ones are the fullest.
-        double lip = 0.5 - drawn * (0.29 - 0.11 * Math.max(0, 1 - 4 * open) - 0.13 * round * Math.max(0, 1 - 2 * open));
-        double gap = 1.15 * open;
-        // The upper lip of an open smile is nearly straight, all of the curve is in the lower one.
-        double bend = 0.85 * smile * (1 - 0.55 * Math.min(1, 1.6 * Math.max(0, smile > 0 ? open : 0)));
-        double teeth = Math.min(1, s.get(Feature.TEETH));
-        double tongue = Math.min(1, s.get(Feature.TONGUE));
-        int lips = layout.lips(drawn);
-        int seam = FaceLayout.shade(lips, 0.35);
-        columns(4 - half, 4 + half, (from, to) -> {
-            double u = ((from + to) / 2 - 4) / half;
-            double curve = bend * (0.45 - u * u) - 0.75 * smirk * Math.max(0, u) * Math.abs(u) + 0.2 * smirk
-                    + 0.17 * wavy * Math.sin(2.5 * Math.PI * u);
-            double line = middle + curve;
-            // Bowl-shaped for a smile, an arch the other way round, nearly a box for everything else.
-            double power = smile > 0 ? 6 - 3.6 * Math.min(1, smile) : 6;
-            double bowl = 1 - Math.pow(Math.abs(u), power);
-            double arch = 1 - 0.75 * Math.max(0, -smile) * u * u;
-            double top = line - 0.42 * gap * arch * (smile > 0 ? 1 - 0.3 * smile * u * u : 1);
-            double bottom = line + 0.58 * gap * bowl;
-            double circle = Math.sqrt(Math.max(0, 1 - u * u));
-            top += (line - 0.5 * gap * circle - top) * round;
-            bottom += (line + 0.5 * gap * circle - bottom) * round;
-            double thin = lip * (1 - 0.55 * drawn * u * u);
-            fill(pixels, from, top - thin, to, bottom + thin, lips, 1);
-            double inside = Math.min(1, 8 * open) * (Math.abs(u) > 1 - 0.14 / half ? 0 : 1);
-            if (inside > 0) {
-                fill(pixels, from, top, to, bottom, DARK, inside);
-                double clench = Math.abs(((from + to) / 2 % 0.6) - 0.3) > 0.275 ? 0.84 : 0.97;
-                fill(pixels, from, top, to, bottom, FaceLayout.shade(TEETH, clench), inside * teeth);
-                double bite = (top + bottom) / 2;
-                fill(pixels, from, bite - 0.035, to, bite + 0.035, FaceLayout.shade(TEETH, 0.7), inside * teeth);
-                double upper = Math.clamp(3 * smile, 0, 1) * (1 - teeth);
-                fill(pixels, from, top, to, Math.min(bottom, top + 0.3 * Math.min(1, 2 * open)), TEETH, inside * upper);
-                double v = u / 0.7;
-                if (open > 0.6 && Math.abs(v) < 1) {
-                    double hump = bottom - 0.38 * gap * Math.sqrt(1 - v * v);
-                    fill(pixels, from, Math.max(top, hump), to, bottom, TONGUE, inside * (1 - teeth) * Math.min(1, 5 * (open - 0.6)));
-                }
-            } else if (gap <= 0) {
-                fill(pixels, from, line - 0.07, to, line + 0.07, seam, drawn);
+        map.erase().forEach(patch -> clear(patch.box().x(), patch.box().y(), patch.box().width(), patch.box().height(), patch.colour()));
+        boolean teeth = s.get(Feature.TEETH) > 0.5;
+        if (open < 0.2) {
+            closedMouth(s);
+        } else if (s.get(Feature.ROUND) > 0.5) {
+            if (open > 0.6) {
+                mouth(1, 0, 2, 2, map.inside());
+                mouth(1.5, 1.5, 1, 0.5, map.tongue());
+            } else {
+                mouth(1.5, 0.5, 1, 1, open < 0.3 ? map.lips() : map.inside());
+            }
+        } else if (s.get(Feature.WAVY) > 0.5) {
+            mouth(0, 0, 4, 1.5, map.inside());
+            for (double x = 0.5; x < 3.5; x++) {
+                mouth(x, 0.5, 0.5, 0.5, map.teeth());
+            }
+        } else if (smile > 0.3) {
+            openSmile(open, teeth);
+        } else if (teeth) {
+            mouth(0.5, 0, 3, 1.5, map.inside());
+            mouth(0, 0.5, 0.5, 1.5, map.inside());
+            mouth(3.5, 0.5, 0.5, 1.5, map.inside());
+            mouth(1, 0.5, 2, 0.5, map.teeth());
+        } else if (smile < -0.3) {
+            mouth(1, 0, 2, 0.5, map.inside());
+            mouth(0.5, 0.5, 3, open > 0.4 ? 1 : 0.5, map.inside());
+        } else if (open < 0.45) {
+            mouth(1, 0.5, 2, 0.5, map.inside());
+        } else if (open < 0.8) {
+            mouth(1, 0, 2, 1, map.inside());
+        } else {
+            mouth(0.5, 0, 3, open > 1 ? 2 : 1.5, map.inside());
+            mouth(1, open > 1 ? 1.5 : 1, 2, 0.5, map.tongue());
+        }
+        if (s.get(Feature.TONGUE) > 0.5) {
+            mouth(1.5, 1, 1, 1, map.tongue());
+        }
+    }
+
+    private void closedMouth(FaceState s) {
+        double smile = s.get(Feature.SMILE);
+        if (s.get(Feature.SMIRK) > 0.3) {
+            mouth(1, 0.5, 2.5, 0.5, map.lips());
+            mouth(3.5, 0, 0.5, 0.5, map.lips());
+        } else if (s.get(Feature.WAVY) > 0.3) {
+            for (int i = 0; i < 6; i++) {
+                mouth(0.5 + 0.5 * i, i % 2 == 0 ? 0.5 : 1, 0.5, 0.5, map.lips());
+            }
+        } else if (Math.abs(smile) > 0.3) {
+            boolean up = smile > 0;
+            mouth(up ? 0.5 : 1, 0.5, up ? 3 : 2, 0.5, map.lips());
+            mouth(up ? 0 : 0.5, up ? 0 : 1, 0.5, 0.5, map.lips());
+            mouth(up ? 3.5 : 3, up ? 0 : 1, 0.5, 0.5, map.lips());
+        } else {
+            mouth(1, 0.5, s.get(Feature.PRESS) > 0.5 ? 2 : 1.5, 0.5, map.lips());
+        }
+    }
+
+    private void openSmile(double open, boolean teeth) {
+        mouth(-0.5, -0.5, 0.5, 1, map.inside());
+        mouth(4, -0.5, 0.5, 1, map.inside());
+        if (open < 0.6) {
+            mouth(0, 0, 4, 1, map.inside());
+            mouth(0.5, 1, 3, 0.5, map.inside());
+        } else {
+            mouth(0, 0, 4, 1.5, map.inside());
+            mouth(0.5, 1.5, 3, 0.5, map.inside());
+            mouth(1, 1, 2, 0.5, map.tongue());
+        }
+        mouth(0.5, 0, 3, teeth ? 1 : 0.5, map.teeth());
+    }
+
+    // --- tools -------------------------------------------------------------------------------
+
+    /** How near the nose a half pixel wide column of an eye is: 0 at the temple, 1 at the nose. */
+    private static double inwards(double column, double width, boolean right) {
+        return (right ? column + 0.25 : width - column - 0.25) / width;
+    }
+
+    /** The nearest half. */
+    private static double half(double v) {
+        return Math.floor(v * 2 + 0.5) / 2;
+    }
+
+    private int seenHat(int column, int row) {
+        int s = skin.scale();
+        return row >= CELLS || column >= CELLS ? CLEAR
+                : skin.pixel((40 + column / 2) * s + s / 2, (FACE + row / 2) * s + s / 2);
+    }
+
+    private void mouth(double x, double y, double w, double h, int colour) {
+        fill(map.mouthX() + x, map.mouthY() + y, w, h, colour);
+    }
+
+    /** Paints an area of the face over, and of the hat layer where that covers the face. */
+    private void clear(double x, double y, double w, double h, int colour) {
+        cells(x, y, w, h, cell -> {
+            inner[cell] = colour;
+            if (covered(cell)) {
+                hat[cell] = colour;
             }
         });
-        if (tongue > 0) {
-            double top = middle + 0.38 * bend + 0.1;
-            double length = 1.05 * tongue;
-            columns(3.45, 4.55, (from, to) -> {
-                double v = ((from + to) / 2 - 4) / 0.55;
-                double end = top + length * (0.7 + 0.3 * Math.sqrt(Math.max(0, 1 - v * v)));
-                fill(pixels, from, top, to, end, TONGUE, 1);
-            });
-            fill(pixels, 3.95, top, 4.05, top + 0.6 * length, FaceLayout.shade(TONGUE, 0.75), 1);
+    }
+
+    /** Draws an area of the current part of the face; {@link #finish} puts it on. */
+    private void fill(double x, double y, double w, double h, int colour) {
+        cells(x, y, w, h, cell -> part[cell] = colour);
+    }
+
+    /**
+     * Puts the drawn part on the face, or all of it on the hat layer if that covers some of the place: split between
+     * both layers it would fall apart when seen from the side.
+     */
+    private void finish() {
+        boolean covered = IntStream.range(0, part.length).anyMatch(cell -> part[cell] != null && covered(cell));
+        for (int cell = 0; cell < part.length; cell++) {
+            if (part[cell] != null) {
+                (covered ? hat : inner)[cell] = part[cell];
+            }
         }
+        part = new Integer[CELLS * CELLS];
     }
 
-    @FunctionalInterface
-    private interface Column {
-        void draw(double from, double to);
+    private boolean covered(int cell) {
+        return hat[cell] == null ? seenHat(cell % CELLS, cell / CELLS) >>> 24 >= 128 : hat[cell] != CLEAR;
     }
 
-    /** Goes through the texture columns between two places, for shapes with edges that aren't straight. */
-    private void columns(double left, double right, Column column) {
-        for (int px = (int) Math.floor(left * scale); px < right * scale; px++) {
-            double from = Math.max(left, (double) px / scale);
-            double to = Math.min(right, (px + 1.0) / scale);
-            if (to > from) {
-                column.draw(from, to);
+    private static void cells(double x, double y, double w, double h, IntConsumer action) {
+        for (int row = (int) Math.max(0, 2 * y); row < Math.min(CELLS, 2 * (y + h)); row++) {
+            for (int column = (int) Math.max(0, 2 * x); column < Math.min(CELLS, 2 * (x + w)); column++) {
+                action.accept(row * CELLS + column);
             }
         }
     }
 
-    /** Fills a rectangle given in skin pixels; pixels that are only partly inside are blended. */
-    private void fill(int[] pixels, double x0, double y0, double x1, double y1, int colour, double alpha) {
-        double left = Math.clamp(x0, 0, FACE) * scale;
-        double right = Math.clamp(x1, 0, FACE) * scale;
-        double top = Math.clamp(y0, 0, FACE) * scale;
-        double bottom = Math.clamp(y1, 0, FACE) * scale;
-        for (int y = (int) top; y < bottom; y++) {
-            double rows = Math.min(bottom, y + 1) - Math.max(top, y);
-            for (int x = (int) left; x < right; x++) {
-                double cover = alpha * rows * (Math.min(right, x + 1) - Math.max(left, x));
-                if (cover > 0) {
-                    pixels[y * size + x] = blend(pixels[y * size + x], colour, cover);
-                }
-            }
-        }
-    }
-
-    private static int blend(int below, int above, double w) {
-        int r = (int) Math.round(FaceLayout.red(below) + (FaceLayout.red(above) - FaceLayout.red(below)) * w);
-        int g = (int) Math.round(FaceLayout.green(below) + (FaceLayout.green(above) - FaceLayout.green(below)) * w);
-        int b = (int) Math.round(FaceLayout.blue(below) + (FaceLayout.blue(above) - FaceLayout.blue(below)) * w);
-        return 0xff000000 | r << 16 | g << 8 | b;
+    private static int mix(int a, int b) {
+        return 0xff000000 | ((a & 0xfefefe) >> 1) + ((b & 0xfefefe) >> 1);
     }
 }

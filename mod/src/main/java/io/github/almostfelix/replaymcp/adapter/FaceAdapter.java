@@ -10,7 +10,7 @@ import io.github.almostfelix.replaymcp.command.ErrorKind;
 import io.github.almostfelix.replaymcp.command.RpcException;
 import io.github.almostfelix.replaymcp.model.FaceCue;
 import io.github.almostfelix.replaymcp.model.FaceInfo;
-import io.github.almostfelix.replaymcp.model.FaceLayout;
+import io.github.almostfelix.replaymcp.model.FaceMap;
 import io.github.almostfelix.replaymcp.model.FacePainter;
 import io.github.almostfelix.replaymcp.model.FacePlan;
 import io.github.almostfelix.replaymcp.model.FaceState;
@@ -22,6 +22,7 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.ClientAsset;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.world.phys.Vec3;
 
@@ -54,18 +55,32 @@ public final class FaceAdapter {
         this.looks = looks;
     }
 
-    /** {@code skin} with the face {@code player} makes right now; called by the game for every frame. */
-    public static PlayerSkin animated(AbstractClientPlayer player, PlayerSkin skin) {
+    /**
+     * {@code skin} with the face the player called {@code name} makes right now; called by the game for every frame.
+     *
+     * @param entity the player, or a mannequin that stands in for them
+     */
+    public static PlayerSkin animated(LivingEntity entity, String name, PlayerSkin skin) {
         if (FACES.isEmpty()) {
             return skin;
         }
-        Face face = FACES.get(player.getGameProfile().name());
+        Face face = FACES.get(name);
         ReplayHandler handler = ReplayModReplay.instance.getReplayHandler();
-        if (face == null || handler == null || player instanceof CameraEntity || !face.wear(skin)) {
+        if (face == null || handler == null || entity instanceof CameraEntity || !face.wear(skin)) {
             return skin;
         }
-        face.show(handler.getReplaySender().currentTimeStamp(), player);
+        face.show(handler.getReplaySender().currentTimeStamp(), entity);
         return new PlayerSkin(face.asset, skin.cape(), skin.elytra(), skin.model(), skin.secure());
+    }
+
+    /** The eyebrows in front of the face that {@code skin}, which came from {@link #animated}, shows. */
+    static List<FacePainter.Block> brows(PlayerSkin skin) {
+        for (Face face : FACES.values()) {
+            if (face.asset == skin.body()) {
+                return face.brows;
+            }
+        }
+        return List.of();
     }
 
     /** Called every frame; loads the remembered faces once the replay's name is known. */
@@ -154,7 +169,7 @@ public final class FaceAdapter {
     }
 
     /** How far the eyes of {@code player} have to turn to see {@code target}, or {@code null} if it isn't there. */
-    private static double[] gaze(AbstractClientPlayer player, String target) {
+    private static double[] gaze(LivingEntity player, String target) {
         Minecraft mc = Minecraft.getInstance();
         float partial = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
         Vec3 to;
@@ -181,7 +196,7 @@ public final class FaceAdapter {
         private FacePlan plan;
         /** The texture {@link #painter} was made from. */
         private Identifier source;
-        /** {@code null} if there are no eyes on the skin. */
+        /** {@code null} if the skin has no face file. */
         private FacePainter painter;
         private Identifier id;
         private ClientAsset.Texture asset;
@@ -189,6 +204,7 @@ public final class FaceAdapter {
         private NativeImage area;
         private boolean hat;
         private FaceState shown;
+        private List<FacePainter.Block> brows = List.of();
 
         Face(String player) {
             this.player = player;
@@ -207,7 +223,10 @@ public final class FaceAdapter {
                 release();
                 source = path;
                 try {
-                    prepare(read(path));
+                    FaceMap map = SkinAdapter.face(path);
+                    if (map != null) {
+                        prepare(read(path), map);
+                    }
                 } catch (IOException | RuntimeException e) {
                     ReplayMcp.LOGGER.warn("Can't animate the face of {}", player, e);
                 }
@@ -215,13 +234,8 @@ public final class FaceAdapter {
             return painter != null;
         }
 
-        private void prepare(SkinImage skin) {
-            FaceLayout layout = FaceLayout.find(skin);
-            if (layout == null) {
-                ReplayMcp.LOGGER.info("No eyes found on the skin of {}", player);
-                return;
-            }
-            FacePainter newPainter = new FacePainter(skin, layout);
+        private void prepare(SkinImage skin, FaceMap map) {
+            FacePainter newPainter = new FacePainter(skin, map);
             int width = SkinImage.BASE * newPainter.scale();
             NativeImage pixels = new NativeImage(width, width, false);
             int[] argb = newPainter.enlarged();
@@ -237,15 +251,17 @@ public final class FaceAdapter {
             painter = newPainter;
         }
 
-        void show(int replayMs, AbstractClientPlayer entity) {
+        void show(int replayMs, LivingEntity entity) {
             FaceState state = plan.at(replayMs, player.toLowerCase(Locale.ROOT).hashCode(), target -> gaze(entity, target));
             if (state.equals(shown)) {
                 return;
             }
             shown = state;
-            upload(painter.paint(state), 8);
+            painter.paint(state);
+            brows = painter.brows();
+            upload(painter.face(), 8);
             if (hat) {
-                upload(painter.paintHat(state), 40);
+                upload(painter.hat(), 40);
             }
         }
 
@@ -264,9 +280,11 @@ public final class FaceAdapter {
                 area.close();
             }
             id = null;
+            asset = null;
             area = null;
             painter = null;
             shown = null;
+            brows = List.of();
             source = null;
         }
 

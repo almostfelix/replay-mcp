@@ -36,7 +36,6 @@ public record FacePlan(boolean idle, List<FaceCue> cues) {
     private static final int GLANCE_SLOT = 6500;
     private static final int SYLLABLE = 165;
     private static final double TEAR = 1100;
-    private static final double HEARTBEAT = 750;
 
     public FacePlan {
         cues = cues.stream().sorted(Comparator.comparingInt(FaceCue::fromMs)).toList();
@@ -158,7 +157,6 @@ public record FacePlan(boolean idle, List<FaceCue> cues) {
             case LAUGH -> face.with(Feature.OPEN, face.get(Feature.OPEN) * (1 - 0.3 * w * (0.5 - 0.5 * Math.cos(ms / 45))));
             case SCARED -> face.with(Feature.LOOK_X, face.get(Feature.LOOK_X) + 0.12 * w * Math.sin(ms / 28));
             case CRYING -> face.with(Feature.PHASE, ms / TEAR % 1);
-            case LOVE -> face.with(Feature.PHASE, ms / HEARTBEAT % 1);
             default -> face;
         };
     }
