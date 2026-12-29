@@ -526,7 +526,7 @@ describe('expressions', () => {
     const text = await h.text('set_expressions', {
       player: 'steve',
       cues: [
-        { expression: 'smile', at: '0:14' },
+        { expression: 'laugh', at: '0:14' },
         { expression: 'wink-left', at: '0:15' },
         { expression: 'look', at: 16, for: '2s', look: 'alex' },
         { expression: 'look', at: 18, until: 19, look: 'up-right' },
@@ -534,14 +534,14 @@ describe('expressions', () => {
       ],
     });
     expect(h.bridge.faces[0]?.cues).toEqual([
-      { fromMs: 14_000, toMs: null, expression: 'smile', strength: 1 },
+      { fromMs: 14_000, toMs: null, expression: 'laugh', strength: 1 },
       { fromMs: 15_000, toMs: 15_450, expression: 'wink-left', strength: 1 },
       { fromMs: 16_000, toMs: 18_000, expression: 'look', strength: 1, lookAt: 'Alex' },
       { fromMs: 18_000, toMs: 19_000, expression: 'look', strength: 1, lookX: -1, lookY: -1 },
       { fromMs: 20_000, toMs: 21_500, expression: 'talk', strength: 0.5 },
     ]);
     expect(text).toMatch(/Steve \(blinks naturally\)/);
-    expect(text).toMatch(/smile from 0:14\.000 on/);
+    expect(text).toMatch(/laugh from 0:14\.000 on/);
     expect(text).toMatch(/look at Alex 0:16\.000–0:18\.000/);
   });
 
@@ -564,14 +564,14 @@ describe('expressions', () => {
     h.bridge.open();
     h.bridge.faceFound.set('Alex', false);
     expect(
-      await h.text('set_expressions', { player: 'Alex', cues: [{ expression: 'smile', at: 1 }] }),
+      await h.text('set_expressions', { player: 'Alex', cues: [{ expression: 'laugh', at: 1 }] }),
     ).toMatch(/without a face file/i);
     const bad = async (cue: object): Promise<string> =>
       firstText(await h.call('set_expressions', { player: 'Steve', cues: [cue] }));
     expect(await bad({ expression: 'look', at: 1 })).toMatch(/`look`/);
-    expect(await bad({ expression: 'smile', at: 5, until: 4 })).toMatch(/after/);
-    expect(await bad({ expression: 'smile', at: 5, until: 6, for: 1 })).toMatch(/either/);
-    expect(await bad({ expression: 'smile', at: '99:00' })).toMatch(/ends at/);
+    expect(await bad({ expression: 'laugh', at: 5, until: 4 })).toMatch(/after/);
+    expect(await bad({ expression: 'laugh', at: 5, until: 6, for: 1 })).toMatch(/either/);
+    expect(await bad({ expression: 'laugh', at: '99:00' })).toMatch(/ends at/);
   });
 });
 

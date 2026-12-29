@@ -89,7 +89,7 @@ and positive pitch looks down.
 |           | `preview_shot`                          | Contact sheet of screenshots along a plan or the applied timeline, which Claude uses to check its own work            |
 |           | `play_preview` / `stop_preview`         | Plays the path in the game window for you                                                                             |
 | Skins     | `list_skins`, `set_skin`                | Dress players in a PNG from `replay_skins/` or in a Minecraft account's skin, or give the recorded one back           |
-| Faces     | `set_expressions`                       | Smile, laugh, wink, look, talk and more at given replay times                                                         |
+| Faces     | `set_expressions`                       | Laugh, sad, angry, surprised, smirk, scared, sleepy, wink, look, talk at given times                                  |
 |           | `list_expressions`, `clear_expressions` | Show what faces do, or remove it                                                                                      |
 | Low level | `seek`, `set_speed`                     | Replay time and playback speed                                                                                        |
 |           | `set_camera`, `look_at`, `screenshot`   | Free camera control and inline images (no HUD)                                                                        |
