@@ -155,7 +155,7 @@ What a face looks like depends only on the replay time, so previews, screenshots
 ### `faces.list` → Faces
 ```json
 {"faces":[{"player":"Steve","idle":true,"found":true,"cues":[
-  {"fromMs":14000,"toMs":null,"expression":"smile","strength":1},
+  {"fromMs":14000,"toMs":null,"expression":"laugh","strength":1},
   {"fromMs":15000,"toMs":15450,"expression":"wink-left","strength":1},
   {"fromMs":16000,"toMs":18000,"expression":"look","strength":1,"lookAt":"Alex"}]}]}
 ```
@@ -167,9 +167,8 @@ Replaces everything the player's face does; `idle:false` with no cues removes it
 - `idle`: blink and glance around naturally, apart from the cues.
 - Cue: `fromMs`, `toMs` (null = keep it up), `expression`, `strength` (0..1, default 1).
 - `expression`, by the part of the face it moves:
-  - mood: `neutral`, `smile`, `grin`, `happy`, `laugh`, `smirk`, `evil`, `love`,
-    `shy`, `kiss`, `silly`, `sad`, `crying`, `angry`, `furious`, `disgusted`,
-    `surprised`, `scared`, `scream`, `hurt`, `confused`, `bored`, `sleepy`
+  - mood: `neutral`, `laugh`, `sad`, `angry`, `surprised`, `smirk`, `scared`, `sleepy`. The other moods of 0.3.0 are
+    still accepted and become the closest of these, for example `crying` becomes `sad`.
   - lids: `blink`, `wink-left`, `wink-right`, `closed`
   - eyes: `look`, with `lookX` (1 = all the way to the player's own left, -1 = right) and `lookY` (1 = down,
     -1 = up), or with `lookAt`: `"camera"` or the name of a player to keep looking at
