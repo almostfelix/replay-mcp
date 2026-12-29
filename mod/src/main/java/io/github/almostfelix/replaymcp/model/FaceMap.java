@@ -15,35 +15,46 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Where the eyes, the mouth and glasses are on a skin and which colours they have, as written in the
- * face file next to it ({@code knight.face.json} for {@code knight.png}). Positions count skin pixels
- * from the top left of the face as it is seen from the front, so x grows towards the player's left.
+ * What the animated face of a skin looks like, as written in the face file next to it
+ * ({@code knight.face.json} for {@code knight.png}). Positions count skin pixels from the top left of the
+ * face as it is seen from the front, so x grows towards the player's left.
  * The format is explained in {@code .claude/skills/make-skin-compatible/SKILL.md}.
  *
  * @param skin    colour around the eyes
- * @param white   colour of the whites, only used for eyes with a pupil
- * @param erase   patches that take the skin's own mouth away
+ * @param erase   patches that take the skin's own face away, on both layers
+ * @param nose    {@code null} if there is none
  * @param glasses {@code null} if there are none
  */
-public record FaceMap(int skin, Eye right, Eye left, int eyes, int white, int brows, double mouthX, double mouthY,
-                      int lips, int inside, int teeth, int tongue, List<Patch> erase, Glasses glasses) {
+public record FaceMap(int skin, List<Patch> erase, Eyes eyes, int brows, Nose nose, Mouth mouth, Glasses glasses) {
     public static final String EXTENSION = ".face.json";
     private static final long MAX_BYTES = 64 << 10;
     private static final int FACE = 8;
 
-    /** An area of the face, in whole or half skin pixels. */
+    /** An area of the face in skin pixels. */
     public record Box(double x, double y, double width, double height) {
     }
 
-    /** @param pupil the coloured part, or {@code null} if the whole eye is one colour */
-    public record Eye(Box box, Box pupil) {
+    /** @param colour {@code null} for skin */
+    public record Patch(Box box, Integer colour) {
     }
 
-    public record Patch(Box box, int colour) {
+    /**
+     * @param box  the player's right eye; the left one is its mirror image
+     * @param dark the colour deep inside hollow eyes, or {@code null} for eyes with a white and an iris
+     * @param size width and height of the iris
+     */
+    public record Eyes(Box box, Integer dark, int white, int iris, double size, int lid) {
     }
 
-    /** Rows of the hat layer that move with the expression. */
-    public record Glasses(int top, int height) {
+    public record Nose(Box box, int colour) {
+    }
+
+    /** @param y the line between the closed lips */
+    public record Mouth(double y, int lips, int inside, int teeth, int tongue) {
+    }
+
+    /** Dark glasses in front of the eyes. */
+    public record Glasses(double y, int colour, int shine) {
     }
 
     /** The face file of the skin at {@code png}, or {@code null} if there is none. */
@@ -65,84 +76,73 @@ public record FaceMap(int skin, Eye right, Eye left, int eyes, int white, int br
 
     /** The exception message says what is wrong. */
     static FaceMap parse(JsonElement json) {
-        JsonObject root = object(json, "the file", Set.of("version", "skin", "eyes", "brows", "mouth", "glasses"));
-        if (number(root, "version") != 1) {
+        JsonObject root = object(json, "the file", Set.of("version", "skin", "erase", "eyes", "brows", "nose", "mouth", "glasses"));
+        if (number(root, "version", "version") != 1) {
             throw new IllegalArgumentException("version must be 1");
         }
-        JsonObject eyes = object(root.get("eyes"), "eyes", Set.of("right", "left", "color", "white"));
-        Eye right = eye(eyes, "right", 0);
-        Eye left = eye(eyes, "left", FACE / 2);
-        boolean pupils = right.pupil != null || left.pupil != null;
-        int eyeColour = colour(eyes.get("color"), "eyes.color");
-        JsonObject mouth = object(root.get("mouth"), "mouth", Set.of("x", "y", "lips", "inside", "teeth", "tongue", "erase"));
-        double mouthX = mouth.has("x") ? number(mouth, "x") : 2;
-        double mouthY = mouth.has("y") ? number(mouth, "y") : 6;
-        if (!halves(mouthX) || mouthX < 1.5 || mouthX > 2.5 || !halves(mouthY) || mouthY < 5 || mouthY > 6) {
-            throw new IllegalArgumentException("mouth.x must be 1.5, 2 or 2.5 and mouth.y 5, 5.5 or 6");
-        }
         List<Patch> erase = new ArrayList<>();
-        if (mouth.has("erase")) {
-            for (JsonElement patch : array(mouth.get("erase"), "mouth.erase")) {
-                JsonArray values = array(patch, "mouth.erase[" + erase.size() + "]");
-                String path = "mouth.erase[" + erase.size() + "]";
-                if (values.size() != 5) {
-                    throw new IllegalArgumentException(path + " must be [x, y, width, height, colour]");
+        if (root.has("erase")) {
+            for (JsonElement patch : array(root.get("erase"), "erase")) {
+                String path = "erase[" + erase.size() + "]";
+                JsonArray values = array(patch, path);
+                if (values.size() != 4 && values.size() != 5) {
+                    throw new IllegalArgumentException(path + " must be [x, y, width, height] or [x, y, width, height, colour]");
                 }
-                erase.add(new Patch(box(values, path), colour(values.get(4), path)));
+                erase.add(new Patch(box(values, path), values.size() == 4 ? null : colour(values.get(4), path)));
             }
         }
+        Nose nose = null;
+        if (root.has("nose")) {
+            JsonObject n = object(root.get("nose"), "nose", Set.of("box", "color"));
+            nose = new Nose(box(array(n.get("box"), "nose.box"), "nose.box"), colour(n.get("color"), "nose.color"));
+        }
+        JsonObject m = object(root.get("mouth"), "mouth", Set.of("y", "lips", "inside", "teeth", "tongue"));
+        Mouth mouth = new Mouth(m.has("y") ? within(m, "y", "mouth.y", 5.5, 7) : 6.4, colour(m.get("lips"), "mouth.lips"),
+                colour(m.get("inside"), "mouth.inside"), colour(m.get("teeth"), "mouth.teeth"), colour(m.get("tongue"), "mouth.tongue"));
         Glasses glasses = null;
         if (root.has("glasses")) {
-            JsonObject g = object(root.get("glasses"), "glasses", Set.of("top", "height"));
-            double top = number(g, "top");
-            double height = number(g, "height");
-            if (top != Math.rint(top) || height != Math.rint(height) || top < 2 || height < 1 || height > 3 || top + height > 7) {
-                throw new IllegalArgumentException("glasses.top must be 2 or more and glasses.height 1 to 3, ending above row 7");
-            }
-            glasses = new Glasses((int) top, (int) height);
+            JsonObject g = object(root.get("glasses"), "glasses", Set.of("y", "color", "shine"));
+            glasses = new Glasses(within(g, "y", "glasses.y", 2, 5), colour(g.get("color"), "glasses.color"), colour(g.get("shine"), "glasses.shine"));
         }
-        return new FaceMap(colour(root.get("skin"), "skin"), right, left, eyeColour,
-                pupils ? colour(eyes.get("white"), "eyes.white") : eyeColour,
-                colour(object(root.get("brows"), "brows", Set.of("color")).get("color"), "brows.color"), mouthX, mouthY,
-                colour(mouth.get("lips"), "mouth.lips"), colour(mouth.get("inside"), "mouth.inside"),
-                colour(mouth.get("teeth"), "mouth.teeth"), colour(mouth.get("tongue"), "mouth.tongue"),
-                List.copyOf(erase), glasses);
+        return new FaceMap(colour(root.get("skin"), "skin"), List.copyOf(erase), eyes(root.get("eyes")),
+                colour(object(root.get("brows"), "brows", Set.of("color")).get("color"), "brows.color"), nose, mouth, glasses);
     }
 
-    private static Eye eye(JsonObject eyes, String side, int from) {
-        String path = "eyes." + side;
-        JsonObject eye = object(eyes.get(side), path, Set.of("box", "pupil"));
-        Box box = box(array(eye.get("box"), path + ".box"), path + ".box");
-        if (box.x < from || box.x + box.width > from + FACE / 2.0 || box.y < 1 || box.y + box.height > 6) {
-            throw new IllegalArgumentException(path + ".box must stay on its half of the face (right is x 0 to 4) and in rows 1 to 5");
+    private static Eyes eyes(JsonElement json) {
+        JsonObject eyes = object(json, "eyes", Set.of("box", "white", "iris", "size", "hollow", "lid"));
+        Box box = box(array(eyes.get("box"), "eyes.box"), "eyes.box");
+        if (box.x + box.width > FACE / 2.0 || box.y < 1.5 || box.y + box.height > 6) {
+            throw new IllegalArgumentException("eyes.box is the eye at x 0 to 4, and must be between y 1.5 and 6");
         }
-        if (!eye.has("pupil")) {
-            return new Eye(box, null);
+        int lid = colour(eyes.get("lid"), "eyes.lid");
+        if (eyes.has("hollow")) {
+            if (eyes.has("white") || eyes.has("iris") || eyes.has("size")) {
+                throw new IllegalArgumentException("eyes.hollow can't have a white, iris or size");
+            }
+            return new Eyes(box, colour(eyes.get("hollow"), "eyes.hollow"), 0, 0, 0, lid);
         }
-        Box pupil = box(array(eye.get("pupil"), path + ".pupil"), path + ".pupil");
-        if (pupil.x < box.x || pupil.y < box.y || pupil.x + pupil.width > box.x + box.width
-                || pupil.y + pupil.height > box.y + box.height) {
-            throw new IllegalArgumentException(path + ".pupil must be inside the box");
-        }
-        return new Eye(box, pupil);
+        double size = eyes.has("size") ? within(eyes, "size", "eyes.size", 0.3, 2) : 0.9;
+        return new Eyes(box, null, colour(eyes.get("white"), "eyes.white"), colour(eyes.get("iris"), "eyes.iris"),
+                Math.min(size, box.width), lid);
     }
 
     private static Box box(JsonArray values, String path) {
         double[] v = new double[4];
         for (int i = 0; i < 4; i++) {
             v[i] = i < values.size() && values.get(i) instanceof JsonPrimitive p && p.isNumber() ? p.getAsDouble() : -1;
-            if (!halves(v[i]) || v[i] < 0) {
-                throw new IllegalArgumentException(path + " must be [x, y, width, height] in whole or half pixels");
-            }
         }
-        if (v[2] <= 0 || v[3] <= 0 || v[0] + v[2] > FACE || v[1] + v[3] > FACE) {
-            throw new IllegalArgumentException(path + " must be inside the 8x8 face");
+        if (!(v[0] >= 0 && v[1] >= 0 && v[2] >= 0.1 && v[3] >= 0.1 && v[0] + v[2] <= FACE && v[1] + v[3] <= FACE)) {
+            throw new IllegalArgumentException(path + " must be [x, y, width, height] inside the 8x8 face");
         }
         return new Box(v[0], v[1], v[2], v[3]);
     }
 
-    private static boolean halves(double v) {
-        return v * 2 == Math.rint(v * 2) && !Double.isInfinite(v);
+    private static double within(JsonObject json, String name, String path, double least, double most) {
+        double value = number(json, name, path);
+        if (!(value >= least && value <= most)) {
+            throw new IllegalArgumentException(path + " must be between " + least + " and " + most);
+        }
+        return value;
     }
 
     private static JsonObject object(JsonElement json, String path, Set<String> known) {
@@ -164,11 +164,11 @@ public record FaceMap(int skin, Eye right, Eye left, int eyes, int white, int br
         throw new IllegalArgumentException(path + " must be a list");
     }
 
-    private static double number(JsonObject json, String name) {
+    private static double number(JsonObject json, String name, String path) {
         if (json.get(name) instanceof JsonPrimitive p && p.isNumber()) {
             return p.getAsDouble();
         }
-        throw new IllegalArgumentException(name + " must be a number");
+        throw new IllegalArgumentException(path + " must be a number");
     }
 
     private static int colour(JsonElement json, String path) {

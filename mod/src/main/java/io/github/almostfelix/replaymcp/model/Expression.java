@@ -11,27 +11,26 @@ import java.util.stream.Collectors;
 public enum Expression {
     NEUTRAL(Part.MOOD, FaceState.NEUTRAL,
             new Tempo(300, 0, 200)),
-    LAUGH(Part.MOOD, FaceState.NEUTRAL.with(Feature.SMILE, 1).with(Feature.OPEN, 1).with(Feature.ARCHES, 1)
-            .with(Feature.BROW, 1).with(Feature.BROW_RAISE, 0.5),
+    LAUGH(Part.MOOD, mood(Feature.LAUGH, 0, 0.45, 0, 0, 0, -0.35)
+            .with(Feature.BROW_LEFT, 0.55).with(Feature.BROW_RIGHT, 0.55).with(Feature.TILT_LEFT, -0.15).with(Feature.TILT_RIGHT, -0.15),
             new Tempo(160, 60, 350)),
-    SMIRK(Part.MOOD, FaceState.NEUTRAL.with(Feature.SMIRK, 1).with(Feature.LID_LEFT, 0.5).with(Feature.LID_RIGHT, 0.5)
-            .with(Feature.BROW, 1).with(Feature.BROW_RAISE, 0.25).with(Feature.BROW_SKEW, 0.75)
-            .with(Feature.SLIP, 1),
+    SMIRK(Part.MOOD, mood(Feature.SMIRK, 0.4, 0.08, 0, 0, 0.5, 0.35)
+            .with(Feature.BROW_LEFT, 0.6).with(Feature.BROW_RIGHT, -0.3).with(Feature.TILT_LEFT, -0.35).with(Feature.TILT_RIGHT, 0.45).with(Feature.SLIP, 0.3),
             new Tempo(260, 130, 300)),
-    SAD(Part.MOOD, FaceState.NEUTRAL.with(Feature.SMILE, -0.9).with(Feature.BROW, 1).with(Feature.BROW_TILT, -1),
+    SAD(Part.MOOD, mood(Feature.FROWN, 0.2, 0, 0, 0, 0, 0.5)
+            .with(Feature.BROW_LEFT, 0.2).with(Feature.BROW_RIGHT, 0.2).with(Feature.TILT_LEFT, -0.95).with(Feature.TILT_RIGHT, -0.95),
             new Tempo(900, 250, 600)),
-    ANGRY(Part.MOOD, FaceState.NEUTRAL.with(Feature.SMILE, -0.7).with(Feature.OPEN, 0.45).with(Feature.TEETH, 1)
-            .with(Feature.BROW, 1).with(Feature.BROW_RAISE, -0.5).with(Feature.BROW_TILT, 1),
+    ANGRY(Part.MOOD, mood(Feature.SNARL, 0.3, 0.1, 0, 0.1, 0, 0.15)
+            .with(Feature.BROW_LEFT, -0.38).with(Feature.BROW_RIGHT, -0.38).with(Feature.TILT_LEFT, 0.85).with(Feature.TILT_RIGHT, 0.85),
             new Tempo(200, 100, 350)),
-    SURPRISED(Part.MOOD, FaceState.NEUTRAL.with(Feature.OPEN, 0.85).with(Feature.ROUND, 1).with(Feature.WIDE, 1)
-            .with(Feature.BROW, 1).with(Feature.BROW_RAISE, 1).with(Feature.SLIP, -2),
+    SURPRISED(Part.MOOD, mood(Feature.ROUND, 0, 0, 0.4, 0.28, 0, 0)
+            .with(Feature.BROW_LEFT, 0.75).with(Feature.BROW_RIGHT, 0.75).with(Feature.TILT_LEFT, -0.25).with(Feature.TILT_RIGHT, -0.25).with(Feature.SLIP, -0.25),
             new Tempo(90, 30, 350)),
-    SCARED(Part.MOOD, FaceState.NEUTRAL.with(Feature.WAVY, 1).with(Feature.OPEN, 0.35).with(Feature.TEETH, 1)
-            .with(Feature.WIDE, 0.5).with(Feature.SHRINK, 1).with(Feature.BROW, 1)
-            .with(Feature.BROW_RAISE, 0.5).with(Feature.BROW_TILT, -1).with(Feature.SLIP, -1),
+    SCARED(Part.MOOD, mood(Feature.CHATTER, 0, 0, 0.3, 0.45, 0, 0)
+            .with(Feature.BROW_LEFT, 0.5).with(Feature.BROW_RIGHT, 0.5).with(Feature.TILT_LEFT, -1.05).with(Feature.TILT_RIGHT, -1.05).with(Feature.SLIP, -0.15),
             new Tempo(120, 50, 400)),
-    SLEEPY(Part.MOOD, FaceState.NEUTRAL.with(Feature.PRESS, 0.4).with(Feature.LID_LEFT, 0.95).with(Feature.LID_RIGHT, 0.95)
-            .with(Feature.BROW, 1).with(Feature.BROW_RAISE, -1).with(Feature.SLIP, 1),
+    SLEEPY(Part.MOOD, mood(Feature.SMALL, 0.62, 0, 0, 0, 0, 0.55)
+            .with(Feature.BROW_LEFT, -0.12).with(Feature.BROW_RIGHT, -0.12).with(Feature.TILT_LEFT, -0.3).with(Feature.TILT_RIGHT, -0.3).with(Feature.SLIP, 0.35),
             new Tempo(1300, 200, 300)),
     BLINK(Part.LIDS),
     WINK_LEFT(Part.LIDS),
@@ -78,6 +77,11 @@ public enum Expression {
         this.part = part;
         this.face = face;
         this.tempo = tempo;
+    }
+
+    private static FaceState mood(Feature mouth, double lid, double low, double wide, double shrink, double x, double y) {
+        return FaceState.NEUTRAL.with(mouth, 1).with(Feature.LID_LEFT, lid).with(Feature.LID_RIGHT, lid).with(Feature.LID_LOW, low)
+                .with(Feature.WIDE, wide).with(Feature.SHRINK, shrink).with(Feature.LOOK_X, x).with(Feature.LOOK_Y, y);
     }
 
     /** The name used in the protocol, such as {@code wink-left}. */

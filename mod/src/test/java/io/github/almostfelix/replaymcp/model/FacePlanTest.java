@@ -8,6 +8,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -24,6 +25,12 @@ class FacePlanTest {
         return new FacePlan(idle, List.of(cues)).at(ms, 1, target -> null);
     }
 
+    /** How much of the mouth is not a straight line. */
+    private static double mouth(FaceState face) {
+        return Stream.of(Feature.LAUGH, Feature.FROWN, Feature.SMIRK, Feature.SNARL, Feature.CHATTER, Feature.ROUND, Feature.SPEAK, Feature.SMALL)
+                .mapToDouble(face::get).sum();
+    }
+
     @Test
     void cuesHappenAtTheirTime() {
         FaceCue wink = cue(1000, 1500, Expression.WINK_LEFT);
@@ -37,24 +44,25 @@ class FacePlanTest {
     void theLatestMoodWinsAndGivesWayAgain() {
         FaceCue smile = cue(0, null, Expression.LAUGH);
         FaceCue sad = cue(1000, 2000, Expression.SAD);
-        assertEquals(1, at(900, false, sad, smile).get(Feature.SMILE));
-        assertEquals(-0.9, at(1500, false, sad, smile).get(Feature.SMILE), 0.01);
-        assertEquals(1, at(2500, false, sad, smile).get(Feature.SMILE));
+        assertEquals(1, at(900, false, sad, smile).get(Feature.LAUGH));
+        assertEquals(1, at(1500, false, sad, smile).get(Feature.FROWN), 0.01);
+        assertEquals(0, at(1500, false, sad, smile).get(Feature.LAUGH), 0.01);
+        assertEquals(1, at(2500, false, sad, smile).get(Feature.LAUGH));
     }
 
     @Test
     void shockSnapsAndSadnessCreepsIn() {
-        assertEquals(1, at(200, false, cue(0, null, Expression.SURPRISED)).get(Feature.OPEN), 0.2);
-        assertTrue(at(200, false, cue(0, null, Expression.SAD)).get(Feature.SMILE) == 0);
-        assertEquals(-0.9, at(1500, false, cue(0, null, Expression.SAD)).get(Feature.SMILE), 0.01);
+        assertEquals(1, at(200, false, cue(0, null, Expression.SURPRISED)).get(Feature.ROUND), 0.2);
+        assertTrue(at(200, false, cue(0, null, Expression.SAD)).get(Feature.FROWN) == 0);
+        assertEquals(1, at(1500, false, cue(0, null, Expression.SAD)).get(Feature.FROWN), 0.01);
     }
 
     @Test
     void theBrowsMoveBeforeTheMouth() {
         for (Expression mood : List.of(Expression.LAUGH, Expression.SAD, Expression.ANGRY, Expression.SCARED)) {
             FaceState early = at(mood.tempo.lag(), false, cue(0, null, mood));
-            assertTrue(early.get(Feature.BROW) > 0, mood.id());
-            assertEquals(0, early.get(Feature.SMILE) + early.get(Feature.OPEN), mood.id());
+            assertTrue(early.get(Feature.TILT_LEFT) != 0, mood.id());
+            assertEquals(0, mouth(early), mood.id());
         }
     }
 
@@ -63,9 +71,9 @@ class FacePlanTest {
         FaceCue sad = cue(0, 3000, Expression.SAD);
         FaceCue angry = cue(3000, 6000, Expression.ANGRY);
         for (int ms = 1500; ms < 5000; ms += 10) {
-            assertEquals(1, at(ms, false, sad, angry).get(Feature.BROW), "at " + ms);
+            assertEquals(1, mouth(at(ms, false, sad, angry)), 0.02, "at " + ms);
         }
-        assertEquals(1, at(4500, false, sad, angry).get(Feature.BROW_TILT));
+        assertEquals(1, at(4500, false, sad, angry).get(Feature.SNARL));
         assertEquals(FaceState.NEUTRAL, at(6000, false, sad, angry));
     }
 
@@ -73,7 +81,7 @@ class FacePlanTest {
     void partsCombine() {
         FaceState face = at(700, false, cue(0, null, Expression.LAUGH), cue(0, null, Expression.CLOSED),
                 new FaceCue(0, null, Expression.LOOK, 0.5, -1, 1, null));
-        assertEquals(1, face.get(Feature.SMILE));
+        assertEquals(1, face.get(Feature.LAUGH));
         assertEquals(1, face.get(Feature.LID_RIGHT));
         assertEquals(-0.5, face.get(Feature.LOOK_X));
         assertEquals(0.5, face.get(Feature.LOOK_Y));
@@ -90,16 +98,17 @@ class FacePlanTest {
     void talkingMovesTheMouth() {
         FaceCue talk = cue(0, 3000, Expression.TALK);
         double[] open = new double[60];
-        Arrays.setAll(open, i -> at(50 * i, false, talk).get(Feature.OPEN));
+        Arrays.setAll(open, i -> i == 0 ? 0 : 1 - at(50 * i, false, talk).get(Feature.SHUT));
         assertTrue(Arrays.stream(open).max().orElse(0) > 0.6);
         assertTrue(Arrays.stream(open).filter(o -> o < 0.3).count() > 10);
     }
 
     @Test
-    void talkingUnclenchesTheTeeth() {
-        FaceState face = at(1000, false, cue(0, null, Expression.LAUGH), cue(0, 3000, Expression.TALK));
-        assertEquals(0, face.get(Feature.TEETH));
-        assertEquals(1, face.get(Feature.SMILE));
+    void talkingTakesOverTheMouthButNotTheRest() {
+        FaceState face = at(1000, false, cue(0, null, Expression.ANGRY), cue(0, 3000, Expression.TALK));
+        assertEquals(0, face.get(Feature.SNARL));
+        assertEquals(1, face.get(Feature.SPEAK) + face.get(Feature.ROUND), 0.02);
+        assertEquals(Expression.ANGRY.face.get(Feature.TILT_LEFT), face.get(Feature.TILT_LEFT), 0.01);
     }
 
     @Test
@@ -143,7 +152,6 @@ class FacePlanTest {
             for (int ms = 4; ms < 9000; ms += 4) {
                 FaceState now = plan.at(ms, 3, t -> null);
                 for (Feature feature : Feature.values()) {
-                    // The phase of something that repeats starts over all the time.
                     assertTrue(Math.abs(now.get(feature) - last.get(feature)) < 0.2,
                             expression + " jumps at " + ms + ": " + last + " " + now);
                 }

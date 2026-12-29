@@ -8,46 +8,52 @@ import java.util.Map;
 public final class FaceState {
     /** Something about a face that can change. Left and right are the player's own. */
     public enum Feature {
-        /** How far the left eye is closed, 1 is shut. */
+        /** How far the left eye is closed from above, 1 is shut. */
         LID_LEFT,
-        /** How far the right eye is closed, 1 is shut. */
+        /** How far the right eye is closed from above, 1 is shut. */
         LID_RIGHT,
-        /** How far the eyes are opened wider than normal. */
+        /** How far a cheek pushes both eyes shut from below. */
+        LID_LOW,
+        /** How much taller than normal the eyes are, 1 is twice. */
         WIDE,
+        /** How much smaller the irises are, 1 is gone. */
+        SHRINK,
         /** Where the eyes look: 1 to the player's left, -1 to the right. */
         LOOK_X,
         /** Where the eyes look: 1 down, -1 up. */
         LOOK_Y,
-        /** Eyes closed to happy arches. */
-        ARCHES,
-        /** Pupils, or eyes of one colour, get small from fear. */
-        SHRINK,
-        /** Glasses slip down (positive) or jump up, in skin pixels. */
+        /** How far glasses slip down, in skin pixels. */
         SLIP,
-        /** How far the eyebrows have come out of the face. */
-        BROW,
-        /** Eyebrows up (positive) or down. */
-        BROW_RAISE,
-        /** Inner ends of the eyebrows down (positive, angry) or up (sad). */
-        BROW_TILT,
-        /** The left eyebrow higher than the right one. */
-        BROW_SKEW,
-        /** Corners of the mouth up (positive) or down. */
-        SMILE,
-        /** Only the left corner of the mouth up. */
+        /** How far up the left eyebrow is, in skin pixels. */
+        BROW_LEFT,
+        /** How far up the right eyebrow is, in skin pixels. */
+        BROW_RIGHT,
+        /** Inner end of the left eyebrow down (positive, angry) or up (sad), in units of {@link #TILT} degrees. */
+        TILT_LEFT,
+        /** The same for the right eyebrow. */
+        TILT_RIGHT,
+        /** The shapes of the mouth; what is left to a sum of 1 is a straight line. Corners up, wide open. */
+        LAUGH,
+        /** Corners down. */
+        FROWN,
+        /** One corner up. */
         SMIRK,
-        /** Lips pressed to a thin line. */
-        PRESS,
-        /** Lips trembling in a wavy line. */
-        WAVY,
-        /** How far the mouth is open. */
-        OPEN,
-        /** How narrow and round the mouth is, as in "oh". */
+        /** Bared teeth. */
+        SNARL,
+        /** Chattering teeth. */
+        CHATTER,
+        /** Round, as in "oh". */
         ROUND,
-        /** Clenched teeth in the open mouth. */
-        TEETH
+        /** Open to say something. */
+        SPEAK,
+        /** A narrow line. */
+        SMALL,
+        /** How far a mouth that would be open is closed. */
+        SHUT
     }
 
+    /** Degrees of an eyebrow with a tilt of 1. */
+    public static final double TILT = 20;
     private static final Feature[] FEATURES = Feature.values();
     public static final FaceState NEUTRAL = new FaceState(new double[FEATURES.length]);
     /** Steps finer than this can't be seen; without rounding every frame would be a new picture. */
@@ -80,9 +86,9 @@ public final class FaceState {
     FaceState towards(FaceState to, double brows, double eyes, double mouth) {
         double[] mixed = new double[values.length];
         Arrays.setAll(mixed, i -> values[i] + (to.values[i] - values[i]) * switch (FEATURES[i]) {
-            case BROW, BROW_RAISE, BROW_TILT, BROW_SKEW -> brows;
-            case LID_LEFT, LID_RIGHT, WIDE, LOOK_X, LOOK_Y, ARCHES, SHRINK, SLIP -> eyes;
-            case SMILE, SMIRK, PRESS, WAVY, OPEN, ROUND, TEETH -> mouth;
+            case BROW_LEFT, BROW_RIGHT, TILT_LEFT, TILT_RIGHT -> brows;
+            case LID_LEFT, LID_RIGHT, LID_LOW, WIDE, SHRINK, LOOK_X, LOOK_Y, SLIP -> eyes;
+            case LAUGH, FROWN, SMIRK, SNARL, CHATTER, ROUND, SPEAK, SMALL, SHUT -> mouth;
         });
         return new FaceState(mixed);
     }
@@ -90,6 +96,15 @@ public final class FaceState {
     /** This face with one feature on the way to {@code value}. */
     FaceState towards(Feature feature, double value, double w) {
         return with(feature, get(feature) + (value - get(feature)) * w);
+    }
+
+    /** This face with the mouth on the way to another shape. */
+    FaceState saying(double speak, double round, double shut, double w) {
+        FaceState face = this;
+        for (Feature shape : new Feature[]{Feature.LAUGH, Feature.FROWN, Feature.SMIRK, Feature.SNARL, Feature.CHATTER, Feature.SMALL}) {
+            face = face.towards(shape, 0, w);
+        }
+        return face.towards(Feature.SPEAK, speak, w).towards(Feature.ROUND, round, w).towards(Feature.SHUT, shut, w);
     }
 
     /** This face with at least that much of a feature. */

@@ -110,8 +110,7 @@ public record FacePlan(boolean idle, List<FaceCue> cues) {
                     double w = weight(cue, ms, 60, 90);
                     if (w > 0) {
                         double[] mouth = syllable(ms - cue.fromMs(), seed);
-                        double open = Math.max(mouth[0], 0.3 * face.get(Feature.OPEN)) * cue.strength();
-                        face = face.towards(Feature.OPEN, open, w).towards(Feature.ROUND, mouth[1], w).towards(Feature.TEETH, 0, w);
+                        face = face.saying(1 - mouth[1], mouth[1], 1 - mouth[0] * cue.strength(), w);
                     }
                 }
                 case BLINK, CLOSED, WINK_LEFT, WINK_RIGHT -> {
@@ -176,12 +175,13 @@ public record FacePlan(boolean idle, List<FaceCue> cues) {
     private static FaceState moving(FaceState face, Expression mood, double ms, double w) {
         return switch (mood) {
             case SLEEPY -> {
-                double nod = 0.18 * w * Math.sin(ms / 620);
+                // The lids keep falling and are pulled up again.
+                double nod = 0.3 * w * (0.5 - 0.5 * Math.cos(ms / 400));
                 yield face.with(Feature.LID_LEFT, face.get(Feature.LID_LEFT) + nod)
                         .with(Feature.LID_RIGHT, face.get(Feature.LID_RIGHT) + nod);
             }
-            case LAUGH -> face.with(Feature.OPEN, face.get(Feature.OPEN) * (1 - 0.5 * w * (0.5 - 0.5 * Math.cos(ms / 45))));
-            case SCARED -> face.with(Feature.LOOK_X, face.get(Feature.LOOK_X) + 0.5 * w * Math.sin(ms / 28));
+            case LAUGH -> face.with(Feature.SHUT, 0.35 * w * (0.5 - 0.5 * Math.cos(ms / 45)));
+            case SCARED -> face.with(Feature.LOOK_X, face.get(Feature.LOOK_X) + 0.25 * w * Math.sin(ms / 28));
             default -> face;
         };
     }
@@ -243,7 +243,7 @@ public record FacePlan(boolean idle, List<FaceCue> cues) {
         // Open and nearly closed take turns, with a pause for breath once in a while.
         boolean pause = random(seed, n / 11, 8) * 11 > 3 && n % 11 >= 9;
         double open = pause ? 0 : n % 2 == 0 ? 0.35 + 0.6 * random(seed, n, 9) : 0.25 * random(seed, n, 9);
-        return new double[]{open, 0.8 * random(seed, n, 10)};
+        return new double[]{open, 0.7 * random(seed, n, 10)};
     }
 
     private static double smooth(double x) {

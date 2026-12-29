@@ -73,14 +73,18 @@ public final class FaceAdapter {
         return new PlayerSkin(face.asset, skin.cape(), skin.elytra(), skin.model(), skin.secure());
     }
 
-    /** The eyebrows in front of the face that {@code skin}, which came from {@link #animated}, shows. */
-    static List<FacePainter.Block> brows(PlayerSkin skin) {
+    /** The parts of a face that are not painted on the skin. */
+    record Solids(List<FacePainter.Block> blocks, List<FacePainter.Hollow> hollows) {
+    }
+
+    /** The solid parts of the face that {@code skin}, which came from {@link #animated}, shows, or {@code null}. */
+    static Solids solids(PlayerSkin skin) {
         for (Face face : FACES.values()) {
-            if (face.asset == skin.body()) {
-                return face.brows;
+            if (face.asset != null && face.asset == skin.body()) {
+                return face.solids;
             }
         }
-        return List.of();
+        return null;
     }
 
     /** Called every frame; loads the remembered faces once the replay's name is known. */
@@ -202,9 +206,8 @@ public final class FaceAdapter {
         private ClientAsset.Texture asset;
         private DynamicTexture texture;
         private NativeImage area;
-        private boolean hat;
         private FaceState shown;
-        private List<FacePainter.Block> brows = List.of();
+        private Solids solids;
 
         Face(String player) {
             this.player = player;
@@ -247,7 +250,6 @@ public final class FaceAdapter {
             Minecraft.getInstance().getTextureManager().register(id, texture);
             asset = new ClientAsset.ResourceTexture(id, id);
             area = new NativeImage(newPainter.size(), newPainter.size(), false);
-            hat = newPainter.usesHat();
             painter = newPainter;
         }
 
@@ -258,11 +260,9 @@ public final class FaceAdapter {
             }
             shown = state;
             painter.paint(state);
-            brows = painter.brows();
+            solids = new Solids(painter.blocks(), painter.hollows());
             upload(painter.face(), 8);
-            if (hat) {
-                upload(painter.hat(), 40);
-            }
+            upload(painter.hat(), 40);
         }
 
         private void upload(int[] argb, int left) {
@@ -284,7 +284,7 @@ public final class FaceAdapter {
             area = null;
             painter = null;
             shown = null;
-            brows = List.of();
+            solids = null;
             source = null;
         }
 
