@@ -19,7 +19,7 @@ export function describeSkins(info: Skins): string {
       : 'Available:',
     ...info.skins.map((s) =>
       s.problem === undefined
-        ? `- ${s.name} (${s.size}x${s.size}, ${s.model} arms)`
+        ? `- ${s.name} (${s.size}x${s.size}, ${s.model} arms${s.face ? ', can make expressions' : ''})${s.faceProblem === undefined ? '' : `: no expressions, ${s.faceProblem}`}`
         : `- ${s.name}: can't be used, ${s.problem}`,
     ),
     info.worn.length === 0 ? 'Everyone wears the recorded skin.' : 'Changed in this replay:',

@@ -133,6 +133,10 @@ export interface SkinFile {
   size?: number;
   model?: 'slim' | 'wide';
   problem?: string;
+  /** Whether a face file lies next to it, so that it can make expressions. */
+  face?: boolean;
+  /** What is wrong with the face file. */
+  faceProblem?: string;
 }
 
 /** What a player wears instead of the recorded skin: a file (`skin`) or an account's skin. */
@@ -203,7 +207,7 @@ export interface Face {
   /** Blinks and glances around by itself. */
   idle: boolean;
   cues: FaceCue[];
-  /** Whether the skin has a face that can be animated; null while the player isn't there. */
+  /** Whether the skin has a face file, so that it can make expressions; null while the player isn't there. */
   found: boolean | null;
 }
 

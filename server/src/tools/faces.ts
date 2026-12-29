@@ -67,7 +67,7 @@ function describeFace(face: Face): string {
   ];
   if (face.found === false)
     lines.push(
-      `Warning: the mod found no eyes on the skin of ${face.player}, so their face can't move. Try another skin (set_skin).`,
+      `Warning: ${face.player} wears a skin without a face file, so their face can't move. Dress them (set_skin) in one that list_skins says can make expressions. The skill make-skin-compatible in the Replay MCP repository explains how to make any skin such a one.`,
     );
   return lines.join('\n');
 }
@@ -118,6 +118,7 @@ export function registerFaceTools(server: McpServer, ctx: AppContext): void {
       description:
         "Make a player's face act in the open replay: 22 moods from smile, laugh and love to crying, furious and scared, plus wink, blink, close the eyes, look somewhere, talk. " +
         'Each cue has a replay time. Moods, eyes, lids and mouth combine, so someone can smile, talk and look at another player at once. ' +
+        'It needs a skin with a face file next to it: put one on with set_skin first (list_skins says which can make expressions). ' +
         'Players with cues also blink naturally (`idle`). Works on existing recordings without changing them, in previews, screenshots and renders, and is remembered per replay. ' +
         'Faces are small: use close shots (follow or static, 1.5 to 3 blocks away, at eye height 1.6).',
       inputSchema: z.object({

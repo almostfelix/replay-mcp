@@ -565,7 +565,7 @@ describe('expressions', () => {
     h.bridge.faceFound.set('Alex', false);
     expect(
       await h.text('set_expressions', { player: 'Alex', cues: [{ expression: 'smile', at: 1 }] }),
-    ).toMatch(/no eyes/i);
+    ).toMatch(/without a face file/i);
     const bad = async (cue: object): Promise<string> =>
       firstText(await h.call('set_expressions', { player: 'Steve', cues: [cue] }));
     expect(await bad({ expression: 'look', at: 1 })).toMatch(/`look`/);
