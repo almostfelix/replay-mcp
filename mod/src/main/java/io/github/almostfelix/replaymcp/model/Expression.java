@@ -11,7 +11,7 @@ import java.util.stream.Collectors;
 public enum Expression {
     NEUTRAL(Part.MOOD, FaceState.NEUTRAL,
             new Tempo(300, 0, 200)),
-    LAUGH(Part.MOOD, mood(Feature.LAUGH, 0, 0.45, 0, 0, 0, -0.35)
+    LAUGH(Part.MOOD, mood(Feature.LAUGH, 1, 0, 0, 0, 0, 0)
             .with(Feature.BROW_LEFT, 0.55).with(Feature.BROW_RIGHT, 0.55).with(Feature.TILT_LEFT, -0.15).with(Feature.TILT_RIGHT, -0.15),
             new Tempo(160, 60, 350)),
     SMIRK(Part.MOOD, mood(Feature.SMIRK, 0.4, 0.08, 0, 0, 0.5, 0.35)

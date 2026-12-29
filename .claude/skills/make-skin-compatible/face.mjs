@@ -211,7 +211,7 @@ function problems(face) {
 /** Eyes, brows (up, inner end down in degrees; right and left are the player's) and the slip of glasses. */
 const MOODS = {
     neutral: {},
-    laugh: { low: 0.45, y: -0.35, up: [0.55, 0.55], tilt: [-3, -3] },
+    laugh: { lid: 1, up: [0.55, 0.55], tilt: [-3, -3] },
     smirk: { lid: 0.4, low: 0.08, x: 0.5, y: 0.35, up: [-0.3, 0.6], tilt: [9, -7], slip: 0.3 },
     sad: { lid: 0.2, y: 0.5, up: [0.2, 0.2], tilt: [-19, -19] },
     angry: { lid: 0.3, low: 0.1, shrink: 0.1, y: 0.15, up: [-0.38, -0.38], tilt: [17, 17] },
@@ -340,7 +340,7 @@ function buildFace(skin, face, mood) {
         const lid = colour(face.eyes.lid);
         if (up) {
             paint(x, y, ew, up, mix(under, lid, 0.5));
-            paint(x, y + up - 0.14, ew, 0.14, shade(lid, 0.85));
+            paint(x, y + up - 0.14, ew, 0.14, shade(lid, m.lid < 1 ? 0.85 : 0.45));
         }
         if (low) {
             paint(x, y + h - low, ew, low, under);
