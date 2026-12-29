@@ -8,6 +8,10 @@ import com.google.gson.JsonParser;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.ClientMannequin;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.entity.player.PlayerSkin;
+import net.minecraft.world.item.component.ResolvableProfile;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -223,6 +227,18 @@ public final class SelfTest implements ClientModInitializer {
             screenshot("07-face-neutral", "png", null);
             return "ok";
         });
+        step("eyebrows stand out and stand-ins make the same face", () -> {
+            face(name, "{'fromMs':0,'toMs':null,'expression':'angry'}");
+            screenshot("08-face-angry", "png", null);
+            check(Minecraft.getInstance().submit(() -> {
+                ClientMannequin mannequin = new ClientMannequin(Minecraft.getInstance().level, Minecraft.getInstance().playerSkinRenderCache());
+                PlayerSkin plain = mannequin.getSkin();
+                mannequin.setComponent(DataComponents.PROFILE, ResolvableProfile.createUnresolved(name));
+                return mannequin.getSkin() != plain
+                        && mannequin.getSkin().body().texturePath().getPath().startsWith("faces/");
+            }).get(), "a mannequin called " + name + " has the animated face");
+            return "ok";
+        });
         step("faces.set rejects nonsense", () -> {
             JsonObject bad = params("player", name);
             bad.add("cues", JsonParser.parseString("[{'fromMs':5,'toMs':4,'expression':'smile'}]"));
@@ -425,6 +441,10 @@ public final class SelfTest implements ClientModInitializer {
             image.setRGB(pixel[0], 12, pixel[1]);
         }
         ImageIO.write(image, "png", file.toFile());
+        Files.writeString(file.resolveSibling("selftest-face.face.json"), """
+                {"version":1,"skin":"#d0a080","eyes":{"right":{"box":[1,4,2,1],"pupil":[2,4,1,1]},
+                "left":{"box":[5,4,2,1],"pupil":[5,4,1,1]},"color":"#203080","white":"#ffffff"},"brows":{"color":"#301808"},
+                "mouth":{"lips":"#a05050","inside":"#602020","teeth":"#f0f0f0","tongue":"#d06060"}}""");
     }
 
     private static void writeSkin(Path file, int argb) throws IOException {
