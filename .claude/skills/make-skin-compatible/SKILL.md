@@ -9,9 +9,9 @@ The mod does not guess where a face is. A skin can make expressions when a **fac
 `knight.png` needs `knight.face.json` in the same folder. You write that file by looking at the skin.
 
 The face is in the style of Minecraft: Story Mode. The mod wipes away the small face that is painted on the skin and
-builds a new one: large eyes with an iris and lids, raised brows and a nose, and a mouth that is a real hole in the head
-with teeth and a tongue inside. You decide where these go and which colours they have, so that it is still the same
-character. The PNG itself never changes, except in the cases under "When the skin must change".
+builds a new one: large eyes with an iris and lids, raised brows, and a mouth that is a real hole in the head
+with teeth and a tongue inside. A skin that has a nose gets a raised one. You decide where these go and which colours
+they have, so that it is still the same character. The PNG itself never changes, except in the cases under "When the skin must change".
 
 `face.mjs` in this skill's folder helps. It needs only Node 22 or newer.
 
@@ -39,7 +39,6 @@ character. The PNG itself never changes, except in the cases under "When the ski
   "erase": [[1, 4, 1, 2, "#f9c1b1"], [6, 4, 1, 2, "#fbcbbe"]],
   "eyes": { "box": [0.75, 4.15, 1.75, 1.15], "white": "#f4f1ec", "iris": "#3b2217", "size": 0.92, "lid": "#dc9f90" },
   "brows": { "color": "#24100a" },
-  "nose": { "box": [3.35, 5.15, 1.3, 0.75], "color": "#dfa091" },
   "mouth": { "y": 6.35, "lips": "#8a4038", "inside": "#4a1a1c", "teeth": "#fffaf2", "tongue": "#d0605e" }
 }
 ```
@@ -55,7 +54,7 @@ Boxes are `[x, y, width, height]` in skin pixels inside the 8x8 face. Fractions 
 | `eyes.hollow` | Instead of these three, for masks and skulls: the eyes are dark holes of this colour. |
 | `eyes.lid` | Edge of the eyelids: the skin a bit darker. |
 | `brows.color` | The raised eyebrows. Take the hair's darkest tone; it must stand out from the skin and the hair behind it. |
-| `nose` | A small raised block, the skin a bit darker. Leave it out for masks and animals. |
+| `nose` | Only if the original skin has a nose: a small raised block in the colour of that nose. Otherwise leave it out. |
 | `mouth.y` | Height of the closed lips, 5.5 to 7 (default 6.4). Open mouths need 0.7 above it and 0.8 below. |
 | `mouth.lips` | The closed mouth. A darker, redder skin tone. |
 | `mouth.inside` | A very dark red or brown. |
@@ -67,7 +66,8 @@ Boxes are `[x, y, width, height]` in skin pixels inside the 8x8 face. Fractions 
 - Eyes about 1.75 wide and 1.15 high, their top edge near y 4.2. Keep the character: large square eyes on the skin stay
   larger (2 x 1.9), and the iris keeps the colour the skin's eyes have.
 - Leave about 0.4 between the lower edge of the hair and the eyes for the brows. Brows in front of hair are fine.
-- The nose is 1.3 wide in the middle, `[3.35, 5.15, 1.3, 0.75]`, just above the mouth.
+- **No nose on the original skin, no nose here.** If it has one,
+  `"nose": { "box": [3.35, 5.15, 1.3, 0.75], "color": "#dfa091" }` is a good size, just above the mouth. Put it where the skin has its nose, and wipe the painted one with `erase`.
 
 ## When the skin must change
 
@@ -83,6 +83,7 @@ redesigning it. Say that and ask first.
 ## What to look for
 
 - One recognises the character at first sight, in neutral above all.
+- There is a nose only if the original skin has one.
 - Each of the eight expressions can be told apart when the picture is small.
 - Nothing is left of the old eyes, brows, mouth or painted glasses, on either layer. If there is, extend `erase`.
 - No stains where something was wiped away.
