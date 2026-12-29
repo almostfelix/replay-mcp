@@ -15,6 +15,8 @@ Update both halves together.
 - All expressions are redrawn as pixel art in the skin's own colours, with eyebrows that are 3D blocks.
 - Fewer moods, each easy to tell apart: neutral, laugh, sad, angry, surprised, smirk, scared and sleepy. Saved replays
   that use one of the 15 removed moods show the closest of these.
+- Moods have their own timing: shock snaps in, sadness and sleepiness creep in, eyebrows move before the mouth, and one
+  mood turns straight into the next.
 
 ### Added
 - The skill `make-skin-compatible`, with which Claude writes and checks the face file of a skin.
