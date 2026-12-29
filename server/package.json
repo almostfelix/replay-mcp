@@ -1,6 +1,6 @@
 {
   "name": "replaymod-mcp",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "MCP server that lets Claude direct Minecraft Replay Mod: plan camera shots, preview them as contact sheets and render videos.",
   "keywords": [
     "mcp",
