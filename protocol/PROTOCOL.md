@@ -125,10 +125,11 @@ choices are remembered per replay in `config/replaymcp-looks.json` and put back 
 ### `skins.list` → Skins
 ```json
 {"folder":"C:/…/.minecraft/replay_skins",
- "skins":[{"name":"knight","size":64,"model":"wide"},{"name":"holiday","problem":"a skin is 64x64 …"}],
+ "skins":[{"name":"knight","size":64,"model":"wide","face":true},{"name":"holiday","problem":"a skin is 64x64 …"}],
  "worn":[{"player":"Steve","skin":"knight","model":"auto"},{"player":"Alex","account":"jeb_","model":"slim"}],
  "players":["Alex","Steve"]}
 ```
+`face` tells whether a face file lies next to the skin (see Faces); `faceProblem` says what is wrong with one.
 `skins` are the PNGs in `folder` (at most 500), `players` the names of the players present at the
 current replay time.
 
@@ -145,7 +146,10 @@ Gives the player, or everyone, the recorded skin back.
 ### Faces
 
 The mod can animate the faces of players by repainting the face on their skin while the replay plays:
-eyes, lids, eyebrows and mouth. Like skins this never changes the recording and is remembered per replay.
+eyes, lids and mouth, with eyebrows as blocks in front of it. This needs a skin from `skins.set` with a face
+file next to it, `knight.face.json` for `knight.png`, which says where the eyes and the mouth are
+(`.claude/skills/make-skin-compatible/SKILL.md` has the format). It is read whenever the skin is put on.
+Mannequins with the name of a player look like that player. Like skins this never changes the recording and is remembered per replay.
 What a face looks like depends only on the replay time, so previews, screenshots and renders agree.
 
 ### `faces.list` → Faces
@@ -155,7 +159,7 @@ What a face looks like depends only on the replay time, so previews, screenshots
   {"fromMs":15000,"toMs":15450,"expression":"wink-left","strength":1},
   {"fromMs":16000,"toMs":18000,"expression":"look","strength":1,"lookAt":"Alex"}]}]}
 ```
-`found` is false if the skin has no eyes the mod recognises (the face then stays as it is), and null
+`found` is false if the skin has no face file (the face then stays as it is), and null
 while the player isn't there.
 
 ### `faces.set {player, idle?:bool(=true), cues:[Cue]}` → Faces
