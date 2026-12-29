@@ -12,7 +12,8 @@ Update both halves together.
 - **Expressions need a face file.** The mod no longer guesses where the eyes are: a skin can make expressions when
   `<skin>.face.json` lies next to it in `replay_skins/`. Other skins keep their normal face, also in replays with
   saved expressions.
-- All expressions are redrawn as pixel art in the skin's own colours, with eyebrows that are 3D blocks.
+- All faces are redrawn in the style of Minecraft: Story Mode: large eyes with lids, raised eyebrows and nose, and
+  mouths that are real holes in the head with teeth and a tongue inside. Everything moves smoothly instead of in steps.
 - Fewer moods, each easy to tell apart: neutral, laugh, sad, angry, surprised, smirk, scared and sleepy. Saved replays
   that use one of the 15 removed moods show the closest of these.
 - Moods have their own timing: shock snaps in, sadness and sleepiness creep in, eyebrows move before the mouth, and one
@@ -21,7 +22,7 @@ Update both halves together.
 ### Added
 - The skill `make-skin-compatible`, with which Claude writes and checks the face file of a skin.
 - `list_skins` says which skins can make expressions.
-- Glasses on the hat layer move with the expression.
+- 3D glasses that slip with the expression, and hollow eyes for masks.
 
 ### Fixed
 - Mannequins that stand in for a player wear the player's changed skin and expression.
