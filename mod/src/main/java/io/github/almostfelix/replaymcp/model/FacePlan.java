@@ -7,6 +7,7 @@ import com.google.gson.JsonPrimitive;
 import io.github.almostfelix.replaymcp.model.FaceState.Feature;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 
@@ -23,8 +24,10 @@ public record FacePlan(boolean idle, List<FaceCue> cues) {
     }
 
     private static final int MAX_CUES = 1000;
-    private static final double MOOD_IN = 220;
-    private static final double MOOD_OUT = 260;
+    /** How much of a short mood may be spent on coming and going, so that it still can be seen. */
+    private static final double MOVING = 0.6;
+    /** A mood that starts this soon after another one ended takes over from it, without a neutral face between. */
+    private static final int TAKEOVER = 100;
     private static final double LID_DOWN = 80;
     private static final double LID_UP = 120;
     private static final double SACCADE = 70;
@@ -87,11 +90,7 @@ public record FacePlan(boolean idle, List<FaceCue> cues) {
         FaceState face = FaceState.NEUTRAL;
         for (FaceCue cue : cues) {
             if (cue.expression().part == Expression.Part.MOOD) {
-                double w = weight(cue, ms, MOOD_IN, MOOD_OUT);
-                if (w > 0) {
-                    face = face.towards(FaceState.NEUTRAL.towards(cue.expression().face, cue.strength()), w);
-                    face = moving(face, cue.expression(), ms - cue.fromMs(), w * cue.strength());
-                }
+                face = mood(face, cue, ms);
             }
         }
         double looking = 0;
@@ -136,6 +135,39 @@ public record FacePlan(boolean idle, List<FaceCue> cues) {
         return face.atLeast(Feature.LID_LEFT, left).atLeast(Feature.LID_RIGHT, right).rounded();
     }
 
+    private FaceState mood(FaceState face, FaceCue cue, double ms) {
+        double since = ms - cue.fromMs();
+        FaceCue next = cue.toMs() == null ? null : successor(cue);
+        double end = cue.toMs() == null ? Double.MAX_VALUE : next == null ? cue.toMs() : next.fromMs() + arrival(next);
+        if (since <= 0 || ms >= end) {
+            return face;
+        }
+        Expression.Tempo tempo = cue.expression().tempo;
+        double hurry = hurry(cue);
+        double left = next == null ? smooth((end - ms) / (tempo.out() * hurry)) : 1;
+        double[] w = new double[3];
+        Arrays.setAll(w, i -> Math.min(left, smooth((since / hurry - i * tempo.lag()) / tempo.in())));
+        face = face.towards(FaceState.NEUTRAL.towards(cue.expression().face, cue.strength()), w[0], w[1], w[2]);
+        return moving(face, cue.expression(), since, w[2] * cue.strength());
+    }
+
+    /** The mood that takes over when this one ends, or {@code null}. */
+    private FaceCue successor(FaceCue cue) {
+        return cues.stream().filter(next -> next.expression().part == Expression.Part.MOOD && next.fromMs() > cue.fromMs()
+                && next.fromMs() <= cue.toMs() + TAKEOVER && (next.toMs() == null || next.toMs() > cue.toMs())).findFirst().orElse(null);
+    }
+
+    /** After how long a mood has fully arrived. */
+    private static double arrival(FaceCue cue) {
+        return cue.expression().tempo.arrival() * hurry(cue);
+    }
+
+    /** Short moods come and go faster: 1 is the normal speed, less is faster. */
+    private static double hurry(FaceCue cue) {
+        Expression.Tempo tempo = cue.expression().tempo;
+        return cue.toMs() == null ? 1 : Math.min(1, MOVING * (cue.toMs() - cue.fromMs()) / (tempo.arrival() + tempo.out()));
+    }
+
     private static FaceState looking(FaceState face, double x, double y, double w) {
         return face.towards(Feature.LOOK_X, x, w).towards(Feature.LOOK_Y, y, w);
     }
@@ -148,8 +180,8 @@ public record FacePlan(boolean idle, List<FaceCue> cues) {
                 yield face.with(Feature.LID_LEFT, face.get(Feature.LID_LEFT) + nod)
                         .with(Feature.LID_RIGHT, face.get(Feature.LID_RIGHT) + nod);
             }
-            case LAUGH -> face.with(Feature.OPEN, face.get(Feature.OPEN) * (1 - 0.3 * w * (0.5 - 0.5 * Math.cos(ms / 45))));
-            case SCARED -> face.with(Feature.LOOK_X, face.get(Feature.LOOK_X) + 0.12 * w * Math.sin(ms / 28));
+            case LAUGH -> face.with(Feature.OPEN, face.get(Feature.OPEN) * (1 - 0.5 * w * (0.5 - 0.5 * Math.cos(ms / 45))));
+            case SCARED -> face.with(Feature.LOOK_X, face.get(Feature.LOOK_X) + 0.5 * w * Math.sin(ms / 28));
             default -> face;
         };
     }

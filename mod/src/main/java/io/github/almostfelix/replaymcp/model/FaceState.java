@@ -76,6 +76,17 @@ public final class FaceState {
         return new FaceState(mixed);
     }
 
+    /** This face on the way to {@code to}, where eyebrows, eyes and mouth can be at different points of it. */
+    FaceState towards(FaceState to, double brows, double eyes, double mouth) {
+        double[] mixed = new double[values.length];
+        Arrays.setAll(mixed, i -> values[i] + (to.values[i] - values[i]) * switch (FEATURES[i]) {
+            case BROW, BROW_RAISE, BROW_TILT, BROW_SKEW -> brows;
+            case LID_LEFT, LID_RIGHT, WIDE, LOOK_X, LOOK_Y, ARCHES, SHRINK, SLIP -> eyes;
+            case SMILE, SMIRK, PRESS, WAVY, OPEN, ROUND, TEETH -> mouth;
+        });
+        return new FaceState(mixed);
+    }
+
     /** This face with one feature on the way to {@code value}. */
     FaceState towards(Feature feature, double value, double w) {
         return with(feature, get(feature) + (value - get(feature)) * w);

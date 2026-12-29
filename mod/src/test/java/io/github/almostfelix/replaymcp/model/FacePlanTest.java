@@ -43,6 +43,33 @@ class FacePlanTest {
     }
 
     @Test
+    void shockSnapsAndSadnessCreepsIn() {
+        assertEquals(1, at(200, false, cue(0, null, Expression.SURPRISED)).get(Feature.OPEN), 0.2);
+        assertTrue(at(200, false, cue(0, null, Expression.SAD)).get(Feature.SMILE) == 0);
+        assertEquals(-0.9, at(1500, false, cue(0, null, Expression.SAD)).get(Feature.SMILE), 0.01);
+    }
+
+    @Test
+    void theBrowsMoveBeforeTheMouth() {
+        for (Expression mood : List.of(Expression.LAUGH, Expression.SAD, Expression.ANGRY, Expression.SCARED)) {
+            FaceState early = at(mood.tempo.lag(), false, cue(0, null, mood));
+            assertTrue(early.get(Feature.BROW) > 0, mood.id());
+            assertEquals(0, early.get(Feature.SMILE) + early.get(Feature.OPEN), mood.id());
+        }
+    }
+
+    @Test
+    void oneMoodTurnsIntoTheNextWithoutANeutralFaceBetween() {
+        FaceCue sad = cue(0, 3000, Expression.SAD);
+        FaceCue angry = cue(3000, 6000, Expression.ANGRY);
+        for (int ms = 1500; ms < 5000; ms += 10) {
+            assertEquals(1, at(ms, false, sad, angry).get(Feature.BROW), "at " + ms);
+        }
+        assertEquals(1, at(4500, false, sad, angry).get(Feature.BROW_TILT));
+        assertEquals(FaceState.NEUTRAL, at(6000, false, sad, angry));
+    }
+
+    @Test
     void partsCombine() {
         FaceState face = at(700, false, cue(0, null, Expression.LAUGH), cue(0, null, Expression.CLOSED),
                 new FaceCue(0, null, Expression.LOOK, 0.5, -1, 1, null));
