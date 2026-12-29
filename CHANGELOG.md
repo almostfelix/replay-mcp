@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-29
+
+The mod and the server work as in 0.4.0.
+
+### Changed
+- The `make-skin-compatible` skill gives a face a nose only if the original skin has one. To remove a nose from a face
+  file you already have, delete its `nose` line and dress the player again with `set_skin`.
+
 ## [0.4.0] - 2026-12-29
 
 Update both halves together.
@@ -85,7 +93,8 @@ First release. Minecraft 26.1–26.1.2, Replay Mod 2.6.28, Fabric Loader ≥ 0.2
   (`max_turn_rate`, default 45°/s).
 - Opening a replay right after game start no longer crashes ("Block models not yet initialized").
 
-[Unreleased]: https://github.com/almostfelix/replay-mcp/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/almostfelix/replay-mcp/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/almostfelix/replay-mcp/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/almostfelix/replay-mcp/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/almostfelix/replay-mcp/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/almostfelix/replay-mcp/compare/v0.1.0...v0.2.0
