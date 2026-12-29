@@ -272,14 +272,19 @@ public final class FacePainter {
         int teeth = shade(map.mouth().teeth(), 0.9);
         int pieces = s.get(Feature.CHATTER) > 0.5 ? 6 : 1;
         double end = top;
+        // In a mouth that is only just open they would fill the gap.
+        double most = 0.37 * (bottom - top);
         if (upper != null) {
+            upper[3] = Math.min(upper[3], most);
             teeth(upper, top + upper[1], pieces, teeth);
             end = top + upper[1] + upper[3] + 0.04;
         }
         if (lower != null) {
+            lower[3] = Math.min(lower[3], most);
             teeth(lower, Math.max(end, bottom + lower[1]), pieces, shade(teeth, 0.93));
         }
         if (tongue != null) {
+            tongue[1] = Math.max(tongue[1], -most);
             blocks.add(new Block(FACE / 2.0 + tongue[0] + tongue[2] / 2, bottom + tongue[1] + tongue[3] / 2, tongue[2], tongue[3], 0,
                     -1.5, -0.55, shade(map.mouth().tongue(), 0.85)));
         }

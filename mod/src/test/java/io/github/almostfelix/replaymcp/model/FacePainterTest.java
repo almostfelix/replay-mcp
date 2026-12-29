@@ -107,6 +107,14 @@ class FacePainterTest {
         assertEquals(List.of(), hollows(painter, Expression.LAUGH.face.with(Feature.SHUT, 1)), "a shut mouth is a line");
     }
 
+    @Test
+    void teethLeaveAGapInAMouthThatIsOnlyJustOpen() throws IOException {
+        FacePainter painter = painter(FACE);
+        painter.paint(FaceState.NEUTRAL.with(Feature.SPEAK, 1).with(Feature.SHUT, 0.55));
+        FacePainter.Block teeth = painter.blocks().stream().filter(b -> b.front() == -0.3).findFirst().orElseThrow();
+        assertTrue(teeth.height() < 0.2, "" + teeth);
+    }
+
     private static List<FacePainter.Hollow> hollows(FacePainter painter, FaceState state) {
         painter.paint(state);
         return painter.hollows();
